@@ -8,6 +8,7 @@ import { mixOklab } from '../shared/color.ts'
 import { sinApertura } from './ortografia.ts'
 import { pageToggle, panelOff } from '../src/paint.ts'
 import type { RefAllow } from './ref-web.ts'
+import type { Calco } from './brujula.ts'
 
 export interface Tell { rule: string; id: string; what: string }
 
@@ -41,6 +42,9 @@ const RULES: Record<string, string> = {
   'nombre-tilde': 'El nombre de Dani lleva tilde: siempre «Daniel Martin» o «Dani Martin», sin tilde',
   apertura: 'Pregunta o exclamación en español sin su signo de apertura (¿ ¡)',
   comillas: 'Comillas angulares « »: en Trazo, siempre comillas rectas "',
+  calco: 'Calco: el acento, la letra y el radio de una misma web de la brújula a la vez',
+  'letra-marca': 'Letra de marca o de pago (de un DESIGN.md de la brújula): cámbiala por una libre',
+  inspiracion: 'Imagen de una idea «solo inspiración» incrustada: su idea sí, su imagen no',
 }
 export const RULE_NAMES = RULES
 
@@ -59,8 +63,11 @@ const GLYPH = /^[\s]*[▸▾▹►▶→←↗✦✧✱✳★☆✓✔✗◆◇�
 
 /** Fallos del documento (de la página activa). `prompt` sirve para no contar como inventadas las cifras que da el encargo.
  * fondos: el turno recrea el fondo de una carpeta de referencia (server/carpetas.ts): sus degradados a lo ancho valen.
- * allow: en «Mejorar web», lo que ya trae la web de referencia (sus textos, cifras y píldoras son del cliente). */
-export function tells(doc: Doc, prompt = '', opts: { fondos?: boolean; allow?: RefAllow } = {}): Tell[] {
+ * allow: en «Mejorar web», lo que ya trae la web de referencia (sus textos, cifras y píldoras son del cliente).
+ * brujula: las webs reales que eligió la brújula (server/brujula.ts), sus letras de marca o de pago y las fuentes de
+ * las ideas «solo inspiración». */
+export type TellOpts = { fondos?: boolean; allow?: RefAllow; brujula?: { calco: Calco[]; pago: string[]; inspiracion: string[] } }
+export function tells(doc: Doc, prompt = '', opts: TellOpts = {}): Tell[] {
   const { allow } = opts
   const out: Tell[] = []
   const apple = doc.style === 'apple' || (!doc.style && APPLE.test(prompt))
@@ -145,7 +152,25 @@ export function tells(doc: Doc, prompt = '', opts: { fondos?: boolean; allow?: R
     if (n.type === 'frame' && hasAlpha(n.fill) && n.children.length) add('cristal', n)
   }
   geometry(doc, geo, pos, add)
+  if (opts.brujula) anticalco(doc, web, texts, opts.brujula, add)
   return out
+}
+
+/** Guía, no plantilla: ni el acento, la letra y el radio de una misma web a la vez, ni sus letras de marca o de pago,
+ * ni las imágenes de una idea «solo inspiración». */
+function anticalco(doc: Doc, web: TNode[], texts: TNode[], b: NonNullable<TellOpts['brujula']>, add: (rule: string, n: TNode, what?: string) => void) {
+  const norm = (f: string) => f.toLowerCase().replace(/[^a-z0-9]/g, '')
+  const fams = new Map(texts.map((t) => [norm(t.fontFamily), t]))
+  for (const p of b.pago) { const t = fams.get(norm(p)); if (t) add('letra-marca', t, t.fontFamily) }
+  // El botón de la acción copiado: un frame bajo con su texto, del color de acción de la marca y con su radio.
+  const cerca = (a: string, z: string) => /^#[0-9a-f]{6}/i.test(a) && Math.hypot(...[1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16) - parseInt(z.slice(i, i + 2), 16))) < 12
+  const botones = web.filter((n) => n.type === 'frame' && n.h >= 28 && n.h <= 72 && n.children.some((c) => doc.nodes[c]?.type === 'text'))
+  for (const c of b.calco) {
+    const letra = c.letras.map(norm).find((l) => fams.has(l))
+    const boton = c.acento && c.radio !== null && letra ? botones.find((n) => cerca(n.fill, c.acento!) && Math.abs(n.radius - c.radio!) <= 1) : undefined
+    if (boton) add('calco', boton, `${c.marca}: acento ${c.acento}, letra ${fams.get(letra!)!.fontFamily} y radio ${c.radio}`)
+  }
+  for (const n of web) if (n.type === 'image' && b.inspiracion.some((f) => f && n.src.includes(f))) add('inspiracion', n, n.src.slice(0, 80))
 }
 
 /** Texto de fondo (un ASCII que rellena una forma, un patrón): se sale y se pisa a propósito. */

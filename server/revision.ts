@@ -8,8 +8,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { Doc } from '../shared/ops.ts'
 import { capture } from './headless.ts'
-import { RULE_NAMES, tells } from './tells.ts'
-import type { RefAllow } from './ref-web.ts'
+import { RULE_NAMES, tells, type TellOpts } from './tells.ts'
 
 const run = promisify(execFile)
 type Part = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
@@ -38,7 +37,7 @@ async function tiles(png: Buffer): Promise<string[]> {
 export const framesToReview = (doc: Doc, frames: string[]) => frames.filter((id) => doc.root.includes(id) && doc.nodes[id]?.type === 'frame')
 
 /** Partes del mensaje de revisión: capturas de los frames y fallos detectados en ellos. */
-export async function reviewParts(doc: Doc, frames: string[], prompt: string, opts: { fondos?: boolean; allow?: RefAllow } = {}): Promise<{ parts: Part[]; count: number }> {
+export async function reviewParts(doc: Doc, frames: string[], prompt: string, opts: TellOpts = {}): Promise<{ parts: Part[]; count: number }> {
   const ids = framesToReview(doc, frames)
   const inside = (id: string): boolean => ids.includes(id) || (!!doc.nodes[id]?.parent && inside(doc.nodes[id].parent!))
   const found = tells(doc, prompt, opts).filter((t) => !t.id || inside(t.id))

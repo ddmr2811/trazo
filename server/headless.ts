@@ -61,7 +61,7 @@ export async function apply(doc: Doc, input: string | unknown[]): Promise<{ doc:
 }
 
 /** Pide un diseño o un cambio al Claude de Trazo (por su servidor) y aplica las operaciones que devuelve. */
-export async function ask(doc: Doc, prompt: string, selection: string[] = [], review = true, opts: { mode?: 'auto' | 'desde_cero' | 'mejorar_web'; reference?: string } = {}): Promise<{ doc: Doc; note: string; results: string[]; error?: string; modo?: string; cambios?: Op[]; mobile?: string; reviewed?: { note: string; results: string[]; before: Doc } }> {
+export async function ask(doc: Doc, prompt: string, selection: string[] = [], review = true, opts: { mode?: 'auto' | 'desde_cero' | 'mejorar_web'; reference?: string } = {}): Promise<{ doc: Doc; note: string; results: string[]; error?: string; modo?: string; cambios?: Op[]; mobile?: string; brujula?: unknown[]; reviewed?: { note: string; results: string[]; before: Doc } }> {
   const mb = { mode: opts.mode ?? 'auto', ...(opts.reference && { reference: opts.reference }) }
   let r = await askOnce(doc, { prompt, doc, selection, history: [], ...mb })
   const cambios = [...r.cambios]
@@ -88,7 +88,7 @@ export async function ask(doc: Doc, prompt: string, selection: string[] = [], re
   const frames = r.doc.root.filter((id) => !doc.nodes[id] && r.doc.nodes[id]?.type === 'frame')
   if (!review || r.error || !frames.length) return { ...r, cambios, mobile }
   const rev = await askOnce(r.doc, { prompt, doc: r.doc, selection: [], history: [], review: { frames }, ...mb })
-  return { ...r, doc: rev.doc, error: rev.error, cambios: [...cambios, ...rev.cambios], mobile, reviewed: { note: rev.note, results: rev.results, before: r.doc } }
+  return { ...r, doc: rev.doc, error: rev.error, brujula: rev.brujula ?? r.brujula, cambios: [...cambios, ...rev.cambios], mobile, reviewed: { note: rev.note, results: rev.results, before: r.doc } }
 }
 
 /** Solo la revisión automática (captura y fallos medidos) sobre unos frames ya hechos, como la que va tras generar. */
@@ -96,7 +96,7 @@ export async function reviewOnly(doc: Doc, prompt: string, frames: string[], opt
   return askOnce(doc, { prompt, doc, selection: [], history: [], review: { frames }, mode: opts.mode ?? 'auto', ...(opts.reference && { reference: opts.reference }) })
 }
 
-async function askOnce(doc: Doc, body: object): Promise<{ doc: Doc; note: string; results: string[]; error?: string; modo?: string; movil?: boolean; cortado?: boolean; cambios: Op[] }> {
+async function askOnce(doc: Doc, body: object): Promise<{ doc: Doc; note: string; results: string[]; error?: string; modo?: string; movil?: boolean; cortado?: boolean; cambios: Op[]; brujula?: unknown[] }> {
   const res = await fetch(`${TRAZO_URL}/api/ai`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   if (!res.ok || !res.body) return { doc, note: '', results: [], cambios: [], error: `El servidor de Trazo respondió ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}` }
   const text = await res.text()
@@ -104,6 +104,7 @@ async function askOnce(doc: Doc, body: object): Promise<{ doc: Doc; note: string
   let note = ''
   let error: string | undefined
   let modo: string | undefined, movil = false, cortado = false
+  let brujula: unknown[] | undefined
   for (const block of text.split('\n\n')) {
     const ev = block.match(/^event: (\w+)/m)?.[1]
     const data = block.match(/^data: (.*)$/m)?.[1]
@@ -112,9 +113,10 @@ async function askOnce(doc: Doc, body: object): Promise<{ doc: Doc; note: string
     if (ev === 'error') error = JSON.parse(data).message
     if (ev === 'start') { const d = JSON.parse(data); modo = d.modo ?? modo; movil ||= !!d.movil }
     if (ev === 'cortado') cortado = true
+    if (ev === 'brujula') brujula = JSON.parse(data).fuentes
   }
   const r = await apply(doc, ops)
-  return { ...r, note, error, modo, movil, cortado, cambios: ops.filter((o) => o.op === 'cambio') }
+  return { ...r, note, error, modo, movil, cortado, brujula, cambios: ops.filter((o) => o.op === 'cambio') }
 }
 
 /** Abre la app de Trazo con el documento (Playwright) para capturar un frame o sacar su HTML. */

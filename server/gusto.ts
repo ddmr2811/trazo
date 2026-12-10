@@ -198,13 +198,15 @@ Crea un frame nuevo de 390 de ancho a la derecha del de escritorio (x = su x + s
 - Una fila de enlaces o etiquetas que no quepa en 350 (los del pie), con "layout":{"dir":"row","gap":16,"wrap":true} y "sizeH":"hug": pasa a la línea siguiente en vez de cortarse.
 - Medidas fijas: cada texto con su "w" (350 o el de su columna) y un "h" que le quepa; nada de "sizeW":"fill" ni "hug" en los textos ni en los frames que los contienen (en una columna estrecha, el texto se queda de una letra de ancho). Mejor x e y a mano que auto layout.`
 
-export function gusto(prompt: string, extra = '', opts: { glass?: boolean; apple?: boolean; ref?: boolean; mobileOf?: string | null } = {}): { kind: Kind; text: string } {
+export function gusto(prompt: string, extra = '', opts: { glass?: boolean; apple?: boolean; ref?: boolean; mobileOf?: string | null; degradados?: boolean } = {}): { kind: Kind; text: string } {
   const all = `${prompt} ${extra}`
   const kind = detectKind(all)
   // Con el estilo Glass, el cristal deja de estar prohibido solo en los controles marcados con web.glass.
   let base = opts.glass ? BASE.replace('- Cristal (fondos semitransparentes encima de otra cosa), halos,', '- Cristal fuera de los controles marcados con web.glass (estilo Glass), halos,') : BASE
   // Con el estilo Apple, los degradados, los halos y el grano van en los fondos de las franjas y en los titulares grandes.
   if (opts.apple) base = base.replace('- Cristal (fondos semitransparentes encima de otra cosa), halos, brillos, sombras de color, degradados (tampoco para oscurecer una foto: para eso, un rect plano de tinta con opacidad 0,3–0,5 encima), texto sobre una foto que no sea la portada.', '- Cristal, brillos sueltos y sombras de color; degradados, halos y grano solo en los fondos de las franjas y en los titulares grandes, como dice el estilo Apple; texto sobre una foto que no sea la portada.')
+  // La brújula (server/brujula.ts) con degradados entre sus preferencias: uno que rompe la paleta, en un solo sitio.
+  else if (opts.degradados) base = base.replace('degradados (tampoco para oscurecer una foto', 'degradados salvo el de la brújula, en un solo sitio (la portada o una franja a lo ancho, con grano) (tampoco para oscurecer una foto')
   // Con su web de referencia, el kit de Dani se queda en lo de marca (color, letra, la «dm», la voz); el contenido y las
   // secciones (portada, bandeja, formulario, cabecera, pie) los pone su web.
   const CONTENT = /^- (Portada tipográfica|Portada de danimartin|El mensaje sin leer|Botones del kit|Contacto, como en su web|Cabecera, siempre|Estados de un solo color|En el pie, GitHub|Aire sin huecos)/
@@ -224,6 +226,9 @@ export function gusto(prompt: string, extra = '', opts: { glass?: boolean; apple
   }
   return { kind, text: parts.join('\n\n') }
 }
+
+/** La letra principal del encargo (la que sustituye a la de una web de la brújula). */
+export const letraDe = (kind: Kind) => (kind === 'personal' ? 'Hanken Grotesk' : TYPE[kind].match(/«([^»]+)»/)?.[1] ?? 'una libre')
 
 /** Para el paso de direcciones de las variantes: lo esencial del gusto y, si es de Dani, el kit. */
 export function directionsTaste(text: string) {

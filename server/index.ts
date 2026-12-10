@@ -15,7 +15,7 @@ import { DIRECTIONS_PROMPT, FALLBACK_DIRECTIONS, SYSTEM_PROMPT, describeDoc, var
 import { resolvePhotos, type PhotoCtx } from './photos.ts'
 import { icon, resolveIcon, searchIcons } from './icons.ts'
 import { importWeb } from './web.ts'
-import { directionsTaste, gusto } from './gusto.ts'
+import { detectKind, directionsTaste, gusto, letraDe } from './gusto.ts'
 import { moodRefs, pickRefs, refParts } from './referencias.ts'
 import { reviewParts } from './revision.ts'
 import { buildIdentity, identityBrief } from './alma.ts'
@@ -30,10 +30,13 @@ import type { Doc, Op } from '../shared/ops.ts'
 import { ESTILOS, elegirEstilo } from './estilos/index.ts'
 import { COMPONENTS } from '../shared/components/index.ts'
 import { sinTilde } from '../shared/nombre.ts'
+import { cargar as cargarBrujula, guiar, hecho } from './brujula.ts'
 import { REF_ROOT, RefError, assetDataUrl, assetFile, loadReference, referenceAllow, referenceBrief, referenceIn, referenceShots, type Inventory } from './ref-web.ts'
 
 const root = new URL('..', import.meta.url).pathname
 if (existsSync(root + '.env')) process.loadEnvFile(root + '.env')
+// Brújula de diseño (TRAZO_BRUJULA y TRAZO_DESIGN_MD_DIR): sin ellas, null y todo como siempre.
+const BRUJULA = cargarBrujula()
 
 const HOST = process.env.HOST ?? '127.0.0.1'
 const PORT = Number(process.env.PORT ?? 8810)
@@ -258,8 +261,12 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
   // Piezas sueltas (tarjetas, posts, carrusel), no una web: sin el paso de identidad, en fila y al tamaño pedido.
   const piezas = /\btarjetas?\b|\bposts?\b|carrusel|\b\d\s*[x×:]\s*\d\b/i.test(prompt) && !/\bweb\b|landing|p[aá]gina/i.test(prompt)
   // Capa de gusto (skills de diseño destiladas y, en lo de Dani, el kit «dm») según el tipo de encargo.
-  const taste = gusto(prompt, `${doc.name} ${variant?.tipo ?? ''}${conKit ? ' marca dm' : ''}`, { glass: estilo?.id === 'glass', apple: estilo?.id === 'apple', ref: !!inv, mobileOf: mobileOf ?? null })
-  const messages: { role: string; content: string | Awaited<ReturnType<typeof refParts>> }[] = [{ role: 'system', content: [SYSTEM_PROMPT, estilo?.reglas, taste.text].filter(Boolean).join('\n\n') }]
+  const extra = `${doc.name} ${variant?.tipo ?? ''}${conKit ? ' marca dm' : ''}`
+  // Brújula: 2 o 3 fuentes afines al tipo de encargo (siempre las mismas para el mismo texto: la revisión las vuelve a sacar).
+  const kind = detectKind(`${prompt} ${extra}`)
+  const guia = BRUJULA && !variant ? guiar(BRUJULA, prompt, kind, kind === 'personal' ? { acento: '#1D9BF0 (Azul DM del kit)', letra: 'Hanken Grotesk', radio: '2' } : { acento: 'el de la paleta del encargo', letra: letraDe(kind), radio: '2–6 (botón recto)' }) : null
+  const taste = gusto(prompt, extra, { glass: estilo?.id === 'glass', apple: estilo?.id === 'apple', ref: !!inv, mobileOf: mobileOf ?? null, degradados: guia?.degradados })
+  const messages: { role: string; content: string | Awaited<ReturnType<typeof refParts>> }[] = [{ role: 'system', content: [SYSTEM_PROMPT, estilo?.reglas, taste.text, guia?.text].filter(Boolean).join('\n\n') }]
   for (const h of history) {
     messages.push({ role: 'user', content: h.prompt }, { role: 'assistant', content: h.summary })
   }
@@ -271,7 +278,7 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
     // En la revisión, el kit «dm» vuelve a ir delante en lo personal: es contra lo que se mide.
     // Si el turno recreó el fondo de una carpeta de referencia, sus degradados a lo ancho no son un fallo que quitar.
     const fondos = [...folders.map((f) => f.role), ...CARPETAS.detectar(prompt).map((f) => f.papel)].includes('referencia')
-    const rev = await reviewParts(doc as never, review.frames, prompt, { fondos, allow: inv ? referenceAllow(inv) : undefined })
+    const rev = await reviewParts(doc as never, review.frames, prompt, { fondos: fondos || !!guia?.degradados, allow: inv ? referenceAllow(inv) : undefined, brujula: guia ?? undefined })
     const kit = taste.kind === 'personal' ? await refParts('personal', prompt) : []
     messages.push({ role: 'user', content: [...kit, { type: 'text', text: describeDoc(doc as never, []) }, ...rev.parts] })
   }
@@ -354,6 +361,8 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
       } else later(() => send('invalid', { error: r.error, line: r.line.slice(0, 300) }))
     })
     try {
+      // En la revisión, con el diseño hecho: el paso «Brújula» con lo que de verdad quedó en lugar de cada web.
+      if (review && guia) await send('brujula', { fuentes: hecho(doc as never, guia) })
       if (!review) {
         // Diseño nuevo: primero la identidad (alma), con su nota, su marca y su página; luego la web sale de ella.
         let idBrief = ''
@@ -366,6 +375,11 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
             await send('carpeta', { id: a.id, nombre: a.nombre, papel: a.papel, licencia: a.licencia, aviso: a.aviso, archivos: a.lista.length, hoja: a.hoja ? `/api/carpetas/${a.id}/contacto.jpg` : null })
             await send('thinking', { text: `Carpeta abierta: ${a.nombre} · hoja de contacto${a.leeme ? ' + notas' : ''} · ${a.papel === 'materia_prima' ? 'materia prima' : 'referencia'}\n` })
           }
+        }
+        // La brújula, a la vista del turno: qué toma de cada fuente y qué cambia (una vez por encargo, no en la móvil).
+        if (guia && !mobileOf && !continuar) {
+          await send('brujula', { fuentes: guia.fuentes })
+          await send('thinking', { text: `Brújula: ${guia.fuentes.map((f) => f.nombre).join(' · ')}\n` })
         }
         if (isNew && taste.kind !== 'app' && !piezas && modo === 'desde_cero') {
           await send('start', { model: AI_MODEL, estilo: estilo?.id ?? null, gusto: taste.kind, fase: 'alma' })

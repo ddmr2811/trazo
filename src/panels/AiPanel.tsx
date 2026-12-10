@@ -81,6 +81,20 @@ function TurnBlock({ turn: t, n }: { turn: Turn; n: number }) {
       {t.modo && <p className="turn-note turn-modo">Modo: {modoNombre(t.modo)}{t.referencia ? ` · referencia: ${t.referencia.split('/').pop()}` : ''}</p>}
       {t.estilo && <p className="turn-note">Estilo: {estiloNombre(t.estilo)}</p>}
       {t.carpetas?.length ? <TurnFolders carpetas={t.carpetas} /> : null}
+      {t.brujula?.length ? (
+        <div className="turn-brujula" aria-label="Brújula de diseño">
+          <p className="turn-note">Brújula: {t.brujula.map((f) => f.nombre).join(' · ')}</p>
+          <ul>
+            {t.brujula.map((f) => (
+              <li key={f.nombre}>
+                <b>{f.nombre}</b> <span>{f.tipo === 'web' ? 'web real' : f.uso?.includes('inspiraci') ? 'idea, solo inspiración' : 'idea, uso libre'}</span>
+                <p>Toma: {f.toma}</p>
+                <p>Cambia: {f.cambia}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {t.note && <p className="turn-note">{t.note}</p>}
       {t.directions && <p className="turn-note">{t.directions.map((d, i) => `${'ABC'[i]} · ${d}`).join('   ')}</p>}
       <ol className="steps">
