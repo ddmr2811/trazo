@@ -130,7 +130,7 @@ export function carpetas(m: Manifiesto, cacheDir: string) {
   function hoja(c: Carpeta): { lista: string[]; file: Promise<string | null> } {
     const lista = archivos(c).filter((rel) => IMG[extname(rel).toLowerCase()] && (!c.contacto || c.contacto.some((p) => rel.startsWith(p)))).slice(0, MAX_HOJA)
     if (!lista.length) return { lista, file: Promise.resolve(null) }
-    const key = createHash('sha1').update(c.id + lista.map((rel) => { const s = statSync(join(c.real, rel)); return `${rel}:${s.size}:${s.mtimeMs}` }).join('|')).digest('hex').slice(0, 12)
+    const key = createHash('sha1').update(c.id + c.nombre + c.licencia + lista.map((rel) => { const s = statSync(join(c.real, rel)); return `${rel}:${s.size}:${s.mtimeMs}` }).join('|')).digest('hex').slice(0, 12)
     const out = join(cacheDir, `${c.id}-${key}.jpg`)
     if (existsSync(out)) return { lista, file: Promise.resolve(out) }
     if (!enCurso.has(out)) {

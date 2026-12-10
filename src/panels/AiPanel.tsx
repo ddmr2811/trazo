@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus, PenLine, Move, Trash2, Play, Undo2, CircleAlert, Rows3, Variable, FileText, MessageSquarePlus, ArrowUp, Lightbulb } from 'lucide-react'
-import { getState, setState, switchSession, useStore, type Step, type Turn } from '../store.ts'
+import { Plus, PenLine, Move, Trash2, Play, Undo2, CircleAlert, Rows3, Variable, FileText, MessageSquarePlus, ArrowUp, Lightbulb, Check, RotateCcw } from 'lucide-react'
+import { commit, getState, setState, switchSession, useStore, type Step, type Turn } from '../store.ts'
+import { updateNode } from '../doc.ts'
 import { canUndoTurn, focusNode, labelOf, replayTurn, runAI, undoTurn } from '../agent/runner.ts'
 import { SpeedControl, estiloNombre } from './AiBars.tsx'
 import { FolderPicker, TurnFolders } from './Carpetas.tsx'
 
-const OP_ICON = { create: Plus, update: PenLine, move: Move, delete: Trash2, component: Rows3, var: Variable, page: FileText, brand: Lightbulb } as const
+const OP_ICON = { create: Plus, update: PenLine, move: Move, delete: Trash2, component: Rows3, var: Variable, page: FileText, brand: Lightbulb, cambio: PenLine } as const
+export const modoNombre = (m?: string) => (m === 'mejorar_web' ? 'Mejorar web' : 'Desde cero')
 
 export function AiPanel() {
   const turns = useStore((s) => s.turns)
@@ -76,15 +78,53 @@ function TurnBlock({ turn: t, n }: { turn: Turn; n: number }) {
         <button className="icon-btn" title="Deshacer el turno entero" aria-label="Deshacer turno" disabled={!canUndoTurn(t)} onClick={() => undoTurn(t.id)}><Undo2 size={15} /></button>
       </div>
       <p className="turn-prompt" title={t.prompt}>{t.variantsOf ? `Variantes A, B y C: ${t.prompt}` : t.prompt}</p>
+      {t.modo && <p className="turn-note turn-modo">Modo: {modoNombre(t.modo)}{t.referencia ? ` · referencia: ${t.referencia.split('/').pop()}` : ''}</p>}
       {t.estilo && <p className="turn-note">Estilo: {estiloNombre(t.estilo)}</p>}
       {t.carpetas?.length ? <TurnFolders carpetas={t.carpetas} /> : null}
       {t.note && <p className="turn-note">{t.note}</p>}
       {t.directions && <p className="turn-note">{t.directions.map((d, i) => `${'ABC'[i]} · ${d}`).join('   ')}</p>}
       <ol className="steps">
-        {t.steps.map((s, i) => s.op.op === 'note' && s.status !== 'skipped' && !s.agent ? null : <StepRow key={i} step={s} active={replaying === i || (replaying === null && s.status === 'running')} />)}
+        {t.steps.map((s, i) => (s.op.op === 'note' && s.status !== 'skipped' && !s.agent) || s.op.op === 'cambio' ? null : <StepRow key={i} step={s} active={replaying === i || (replaying === null && s.status === 'running')} />)}
       </ol>
+      <Cambios turn={t} />
       {t.error && <p className="turn-error"><CircleAlert size={14} /> {t.error}</p>}
     </section>
+  )
+}
+
+/** Modo «Mejorar web»: cada texto que cambia respecto a la web de referencia, para aprobarlo o dejar el original. */
+function Cambios({ turn: t }: { turn: Turn }) {
+  // Uno por texto (si la revisión vuelve a tocarlo, el último).
+  const all = t.steps.map((s, i) => ({ s, i })).filter(({ s }) => s.op.op === 'cambio')
+  const list = all.filter(({ s }, k) => !all.slice(k + 1).some((o) => o.s.op.op === 'cambio' && s.op.op === 'cambio' && o.s.op.id === s.op.id))
+  if (!list.length) return null
+  const decide = (i: number, d: 'ok' | 'original') => {
+    const st = t.steps[i]
+    if (st.op.op !== 'cambio') return
+    const n = getState().doc.nodes[st.op.id]
+    // Mantener el original: el texto vuelve a como estaba en la referencia (y al revés si se aprueba después).
+    if (n?.type === 'text') {
+      const [from, to] = d === 'original' ? [st.op.despues, st.op.antes] : [st.op.antes, st.op.despues]
+      if (n.text.includes(from) && from !== to) commit(updateNode(getState().doc, n.id, { text: n.text.replace(from, to) }))
+    }
+    setState({ turns: getState().turns.map((x) => (x.id === t.id ? { ...x, steps: x.steps.map((y, j) => (j === i ? { ...y, decision: d } : y)) } : x)) })
+  }
+  return (
+    <div className="cambios" aria-label="Cambios propuestos">
+      <p className="cambios-title">Cambios propuestos ({list.length}): antes → después, motivo</p>
+      <ul>
+        {list.map(({ s, i }) => s.op.op === 'cambio' && (
+          <li key={i} className={`cambio${s.decision ? ` ${s.decision}` : ''}`} onMouseEnter={() => setState({ highlight: (s.op as { id: string }).id })} onMouseLeave={() => setState({ highlight: null })}>
+            <p className="cambio-txt"><s>{s.op.antes}</s> → <b>{s.op.despues}</b></p>
+            <p className="cambio-why">{s.op.motivo}</p>
+            <div className="cambio-acts">
+              <button className={`btn ghost${s.decision === 'ok' ? ' on' : ''}`} aria-pressed={s.decision === 'ok'} onClick={() => decide(i, 'ok')}><Check size={13} /> Aprobar</button>
+              <button className={`btn ghost${s.decision === 'original' ? ' on' : ''}`} aria-pressed={s.decision === 'original'} onClick={() => decide(i, 'original')}><RotateCcw size={13} /> Mantener el original</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 

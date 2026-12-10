@@ -7,6 +7,7 @@
 // - Un frame del principal con `slot: true` deja a cada instancia poner su propio contenido dentro.
 // - Variables (color, número, texto, booleano) con un valor por modo (claro/oscuro); `bind` ata una propiedad a una.
 import type { Doc, TNode, Variable } from '../shared/ops.ts'
+import { pageToggle } from './paint.ts'
 
 /** Propiedades que una instancia puede cambiar respecto a su principal. */
 export const OVERRIDABLE = ['text', 'fill', 'fills', 'stroke', 'strokeWidth', 'opacity', 'radius', 'hidden', 'src', 'credit', 'fontSize', 'fontWeight',
@@ -144,7 +145,10 @@ function build(doc: Doc): Doc {
       const id = derivedId(instId, src.id)
       made.add(id)
       const o = ov[src.id] ?? {}
-      const bind = src.bind ? Object.fromEntries(Object.entries(src.bind).filter(([k]) => !(k in o))) : undefined
+      // Lo atado del principal, salvo lo que la instancia cambia; y lo que la instancia ata ella (override con bind).
+      const own = (o as { bind?: Record<string, string> }).bind
+      const inherited = src.bind ? Object.fromEntries(Object.entries(src.bind).filter(([k]) => !(k in o) || own?.[k])) : {}
+      const bind = src.bind || own ? { ...inherited, ...(own ?? {}) } : undefined
       const kids = src.slot && keep.has(src.id) ? keep.get(src.id)!
         : src.instanceOf ? (nodes[id]?.children ?? []) // una instancia de dentro hace sus hijos ella misma (más abajo)
         : src.children.map((c) => copy(nodes[c], id))
@@ -177,7 +181,8 @@ export function resolveVars(doc: Doc): Doc {
   const walk = (id: string, mode: string) => {
     const n = nodes[id]
     if (!n) return
-    const m = n.themeMode ?? mode
+    // El themeMode de una página con botón de tema es solo el tema de inicio: dentro manda el modo del documento.
+    const m = n.themeMode && !(n.parent === null && pageToggle(doc, n)) ? n.themeMode : mode
     if (n.bind) {
       const patch: Ov = {}
       for (const [k, vid] of Object.entries(n.bind)) {

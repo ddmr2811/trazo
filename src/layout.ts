@@ -22,11 +22,24 @@ function textSize(n: TNode, w: number): { w: number; h: number } {
   const lines = n.text.split('\n')
   const lh = n.fontSize * n.lineHeight
   if (n.sizeW === 'hug') {
-    const width = Math.ceil(Math.max(1, ...lines.map((l) => measure(l, font(n))))) + 1
+    // Un enlace de fuera lleva la flecha ↗ pegada a su última palabra en la web (0,95 em): cabe en su caja.
+    const arrow = n.web?.link?.startsWith('https://') ? Math.ceil(n.fontSize * 0.95) : 0
+    const width = Math.ceil(Math.max(1, ...lines.map((l) => measure(l, font(n))))) + 1 + arrow
     return { w: width, h: Math.ceil(lines.length * lh) }
   }
   const count = lines.reduce((a, l) => a + wrap(l, Math.max(1, w), font(n)).length, 0)
   return { w, h: Math.ceil(count * lh) }
+}
+
+/** Reparte anchos en líneas de como mucho `max` (con su hueco); devuelve los índices de cada línea. */
+function wrapLines(ws: number[], max: number, gap: number): number[][] {
+  const lines: number[][] = [[]]
+  let x = 0
+  ws.forEach((w, i) => {
+    const cur = lines[lines.length - 1]
+    if (cur.length && x + gap + w > max) { lines.push([i]); x = w } else { x += (cur.length ? gap : 0) + w; cur.push(i) }
+  })
+  return lines.filter((l) => l.length)
 }
 
 export function relayout(doc: Doc): Doc {
@@ -68,6 +81,8 @@ export function relayout(doc: Doc): Doc {
       const [pt, pr, pb, pl] = L.pad
       if (n.sizeW === 'hug') w = (row ? main : cross) + pl + pr
       if (n.sizeH === 'hug') h = (row ? cross : main) + pt + pb
+      // Fila con salto de línea y ancho dado: su alto es el de sus líneas.
+      if (row && L.wrap && n.sizeW !== 'hug' && n.sizeH === 'hug') h = wrapLines(sizes.map((s) => s.w), n.w - pl - pr, L.gap).reduce((a, ln, i) => a + Math.max(...ln.map((k) => sizes[k].h)) + (i ? L.gap : 0), 0) + pt + pb
     }
     return { w, h }
   }
@@ -91,6 +106,23 @@ export function relayout(doc: Doc): Doc {
       const mainFill = (c: TNode) => (row ? c.sizeW : c.sizeH) === 'fill'
       const crossFill = (c: TNode) => (row ? c.sizeH : c.sizeW) === 'fill' || L.align === 'stretch'
       const sizes = list.map(intrinsic)
+      if (row && L.wrap) {
+        // Fila con salto: cada línea con lo que quepa, colocada según justify; las líneas, una debajo de otra.
+        let y = pt
+        for (const ln of wrapLines(sizes.map((s) => s.w), innerMain, L.gap)) {
+          const lineH = Math.max(...ln.map((k) => sizes[k].h))
+          const used = ln.reduce((a, k) => a + sizes[k].w, 0) + L.gap * (ln.length - 1)
+          let x = pl + (L.justify === 'center' ? (innerMain - used) / 2 : L.justify === 'end' ? innerMain - used : 0)
+          for (const k of ln) {
+            const off = L.align === 'center' ? (lineH - sizes[k].h) / 2 : L.align === 'end' ? lineH - sizes[k].h : 0
+            set(list[k], { x, y: y + off, w: sizes[k].w, h: sizes[k].h })
+            x += sizes[k].w + L.gap
+          }
+          y += lineH + L.gap
+        }
+        list.forEach(place)
+        return
+      }
       const fixedMain = list.reduce((a, c, i) => a + (mainFill(nodes[c]) ? 0 : row ? sizes[i].w : sizes[i].h), 0)
       const fills = list.filter((c) => mainFill(nodes[c])).length
       const gaps = L.gap * Math.max(0, list.length - 1)

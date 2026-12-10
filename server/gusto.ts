@@ -170,15 +170,50 @@ const APPLE_DM = `## Con el estilo Apple, en lo de Dani (manda sobre el kit en e
 - La bandeja de entrada, el panel del formulario y las tarjetas de opción, en "superficie" con texto en "texto" y "texto-3" y filetes en "linea"; los campos con "bind":{"fill":"superficie","stroke":"linea"} y su texto de ejemplo en "texto-3".
 - Tramos de danimartin.dev con su franja: portada (cielo suave), Trabajos (neutro, con la bandeja), una cifra o lo que hace con IA (halo en azules), Precios (Asagi), Sobre mí (halo en grafito) y Contacto (brillo azul / halo pastel).`
 
-export function gusto(prompt: string, extra = '', opts: { glass?: boolean; apple?: boolean } = {}): { kind: Kind; text: string } {
+/** Modo «Mejorar web»: la web del cliente manda en el contenido; el diseño es nuevo. */
+const REFERENCIA = `## Modo «Mejorar web»: rediseñas una web que ya existe (manda sobre «Gusto» y el kit en contenido)
+Tienes el inventario completo de la web del cliente, sección por sección, y una captura de cada una. Es su contenido real: no se reescribe en bloque ni se inventa nada.
+- Todas sus secciones, en su orden y con todos sus textos tal cual: títulos, párrafos, cifras, casos, enlaces (con su destino en "web":{"link":…}), campos, notas y avisos legales. No dejes fuera ninguna tarjeta, fila, cifra ni nota. Si algo no cabe, la sección crece.
+- Sus componentes, rehechos con Trazo:
+  · carrusel: un frame con "web":{"scrollX":true} y clip, con las tarjetas en fila (el carril más ancho que la página: asoma la siguiente) y sus dos botones redondos con "web":{"scroll":{"target":"<id del carrusel>","dir":-1}} y {"dir":1};
+  · métricas: la cifra grande y su texto; barras: rects con su ancho en proporción (70 % del carril = 0,7 de su ancho);
+  · matriz comparativa: una columna por plan con sus filas a la misma altura en todas las columnas;
+  · pestañas que cambian lo que se ve: cada botón con "web":{"tab":{"group":"<grupo>","i":<n>}} (la activa con "on":true, dibujada con fondo; las demás sin él) y cada panel, un frame en el mismo sitio, con "web":{"panel":{"group":"<grupo>","i":<n>}} y sus cifras de ese caso calculadas (Trazo enseña uno cada vez y los cambia al pulsar);
+  · cita, pasos numerados y formulario con su distribución (dos columnas si las tiene) y sus campos con "web":{"input":…}; el desplegable con {"type":"select","options":["Elige una opción", …]} y su flecha dibujada; la casilla con {"type":"checkbox"} y el botón con {"type":"submit"};
+  · pie con sus notas y sus enlaces.
+- Sus imágenes propias con "src":"ref:<id>" (las de la lista; Trazo las pone sin tratar). Si una solo sale en un tema, con "web":{"mode":"light"} o {"mode":"dark"} y las dos en el mismo sitio. Nada de fotos de banco.
+- Lo que la web ya tiene (una etiqueta corta encima de un título, la numeración 01/02/03, «Más elegido», sus píldoras, sus «·», sus cifras) es del cliente: se queda aunque «Gusto» lo prohíba en lo inventado.
+- Cambios de texto: solo si queda claramente mejor (una errata, algo que no se entiende) y pocos. Cada uno, justo después de crear el texto ya cambiado, en su línea {"op":"cambio","id":"<id del texto>","antes":"<como estaba>","despues":"<como queda>","motivo":"<por qué, en una frase>"}: el dueño lo aprueba o lo deja como estaba.
+- Lo nuevo es el diseño: el estilo que pidan (o el de «Gusto»), la composición, el color, la letra y el contraste en los dos temas.`
+
+/** Pasada de la versión móvil: un frame de 390 con el mismo contenido, compuesto para el móvil. */
+const MOVIL = (of: string) => `## Versión móvil (390) del frame «${of}» (manda en tamaños y composición)
+Crea un frame nuevo de 390 de ancho a la derecha del de escritorio (x = su x + su ancho + 160, la misma y) con "web":{"mobile":true}, "bind" y fills como el de escritorio y el mismo nombre con « · móvil». Todos los ids nuevos con el sufijo "-m" (también los grupos de pestañas y los destinos de los enlaces). No crees variables, páginas ni marca: ya existen.
+- El mismo contenido, en el mismo orden, con los mismos textos, cifras, imágenes, franjas (los mismos rellenos) y campos; nada fuera. Solo cambia la composición.
+- Una columna con márgenes de 20 (contenido de 350). Nada más ancho que 390, salvo el carril de un carrusel (con "web":{"scrollX":true}).
+- Escala: titular de portada de 40 a 48, títulos de tramo de 32 a 36, texto de 16 a 17, secundarios de 14 (nunca menos de 13), cifras grandes de 44 a 56.
+- Cabecera de 56, pegajosa: la marca, el botón de tema y la acción principal; los enlaces del menú no caben.
+- Tarjetas de un carrusel de 320 de ancho; columnas de una comparativa, una debajo de otra (cada plan con sus filas); pestañas a lo ancho; pasos numerados uno debajo de otro; formulario en una columna con cada etiqueta encima de su campo (campos de 350 × 48) y el botón a lo ancho.
+- Cada tramo con su franja a lo ancho (390) y de 64 a 80 de aire arriba y abajo. Botones de 48 de alto.
+- Una fila de enlaces o etiquetas que no quepa en 350 (los del pie), con "layout":{"dir":"row","gap":16,"wrap":true} y "sizeH":"hug": pasa a la línea siguiente en vez de cortarse.
+- Medidas fijas: cada texto con su "w" (350 o el de su columna) y un "h" que le quepa; nada de "sizeW":"fill" ni "hug" en los textos ni en los frames que los contienen (en una columna estrecha, el texto se queda de una letra de ancho). Mejor x e y a mano que auto layout.`
+
+export function gusto(prompt: string, extra = '', opts: { glass?: boolean; apple?: boolean; ref?: boolean; mobileOf?: string | null } = {}): { kind: Kind; text: string } {
   const all = `${prompt} ${extra}`
   const kind = detectKind(all)
   // Con el estilo Glass, el cristal deja de estar prohibido solo en los controles marcados con web.glass.
   let base = opts.glass ? BASE.replace('- Cristal (fondos semitransparentes encima de otra cosa), halos,', '- Cristal fuera de los controles marcados con web.glass (estilo Glass), halos,') : BASE
   // Con el estilo Apple, los degradados, los halos y el grano van en los fondos de las franjas y en los titulares grandes.
   if (opts.apple) base = base.replace('- Cristal (fondos semitransparentes encima de otra cosa), halos, brillos, sombras de color, degradados (tampoco para oscurecer una foto: para eso, un rect plano de tinta con opacidad 0,3–0,5 encima), texto sobre una foto que no sea la portada.', '- Cristal, brillos sueltos y sombras de color; degradados, halos y grano solo en los fondos de las franjas y en los titulares grandes, como dice el estilo Apple; texto sobre una foto que no sea la portada.')
-  const parts = [base, BLOCKS[kind]]
-  if (opts.apple && kind === 'personal') parts.push(APPLE_DM)
+  // Con su web de referencia, el kit de Dani se queda en lo de marca (color, letra, la «dm», la voz); el contenido y las
+  // secciones (portada, bandeja, formulario, cabecera, pie) los pone su web.
+  const CONTENT = /^- (Portada tipográfica|Portada de danimartin|El mensaje sin leer|Botones del kit|Contacto, como en su web|Cabecera, siempre|Estados de un solo color|En el pie, GitHub|Aire sin huecos)/
+  const block = opts.ref && kind === 'personal' ? BLOCKS.personal.split('\n').filter((l) => !CONTENT.test(l)).join('\n') : BLOCKS[kind]
+  const parts = [base, block]
+  if (opts.apple && kind === 'personal') parts.push(opts.ref ? APPLE_DM.split('\n').filter((l) => !/^- (Portada tipográfica|Tramos de danimartin|La bandeja de entrada)/.test(l)).join('\n') + '\n- Con su web de referencia, cada sección con su franja: la portada (su imagen sobre el cielo suave), el carrusel en el neutro, el tracker con el halo en azules, los precios en Asagi, sobre mí con el halo en grafito y el contacto con el brillo azul / halo pastel.' : APPLE_DM)
+  // Con su web de referencia, lo de Dani lleva sus imágenes propias (no fotos de banco) y su contenido manda.
+  if (opts.ref) parts.push(REFERENCIA, ...(kind === 'personal' ? ['## Su web y el kit\n- Las imágenes propias de su web van (son suyas); fotos de banco, ninguna. Sus botones y sus textos mandan sobre las frases del kit («Empezar», «Enviar mensaje»…). Comillas rectas " en citas y textos, nunca « ».'] : []))
+  if (opts.mobileOf) parts.push(MOVIL(opts.mobileOf))
   if ((NEEDS_DETALLES.test(all) || kind === 'app') && !process.env.TRAZO_SIN_DETALLES) parts.push(DETALLES)
   // En una app no hay portada ni momento: solo sus muelles (y los del kit Glass si es ese estilo).
   if (kind !== 'app') parts.push(kind === 'personal' ? `${MOVIMIENTO}\n- Kit «dm»: nada animado en reposo; sí al cargar, con el scroll y al interactuar.` : MOVIMIENTO)

@@ -36,6 +36,10 @@ let stopped = false
 let turnId = ''
 /** En la revisión tras generar, sus notas no sustituyen a la del diseño. */
 let reviewing = false
+/** El servidor pide la pasada de la versión móvil (lo dice al empezar el diseño). */
+let movil = false
+/** La última pasada se cortó por largo (el servidor lo avisa): se sigue en otra. */
+let cortado = false
 /** En este turno ya hay idea de marca: es la nota del turno. */
 let ideaNote = false
 /** Ids reservados por creaciones en cola (aún no están en el documento). */
@@ -64,7 +68,7 @@ function updateRate() {
 }
 
 export function labelOf(op: Op) {
-  return op.op === 'note' ? op.text : op.op === 'brand' ? op.label ?? `Idea: ${op.idea}` : op.label ?? `${op.op} ${op.id}`
+  return op.op === 'note' ? op.text : op.op === 'cambio' ? `Cambio propuesto: «${op.antes}» → «${op.despues}»` : op.op === 'brand' ? op.label ?? `Idea: ${op.idea}` : op.label ?? `${op.op} ${op.id}`
 }
 
 // ───────────────────────── Turno de IA ─────────────────────────
@@ -80,9 +84,24 @@ export async function runAI(prompt: string) {
   const a = newAgent('Claude', true)
   // Las carpetas del selector valen para este encargo: se abren en él y el selector queda limpio.
   if (s.folders.length) setState({ folders: [] })
-  const err = await stream(a, { prompt: t.prompt, doc: s.doc, selection: s.selection, history, folders: s.folders })
+  // Modo del encargo y web de referencia (van en todas las peticiones del turno: diseño, móvil y revisión).
+  const modeBody = { mode: s.aiMode, ...(s.aiRef && { reference: s.aiRef }) }
+  movil = false
+  cortado = false
+  const err = await stream(a, { prompt: t.prompt, doc: s.doc, selection: s.selection, history, folders: s.folders, ...modeBody })
   if (err && !stopped) updateTurn(t.id, (x) => ({ ...x, error: err }))
   await drain()
+  await keepGoing(a, t, modeBody)
+  // Versión móvil (390): si la web es nueva y el servidor la pide (mejorar una web o un encargo que la pida), otra pasada.
+  const desk = getState().doc.root.filter((id) => !s.doc.nodes[id] && getState().doc.nodes[id]?.type === 'frame' && getState().doc.nodes[id].w >= 1000)
+  if (movil && desk.length && !err && !stopped) {
+    updateTurn(t.id, (x) => ({ ...x, thinking: 'Diseño la versión móvil a 390…' }))
+    cortado = false
+    const merr = await stream(a, { prompt: t.prompt, doc: getState().doc, selection: [], history: [], mobileOf: desk[0], ...modeBody })
+    if (merr && !stopped) skipStep(a, { op: 'note', text: 'Versión móvil' }, merr)
+    await drain()
+    await keepGoing(a, t, { ...modeBody, mobileOf: desk[0] })
+  }
   // Revisión automática: si el turno ha creado frames nuevos, se capturan y Claude corrige en una pasada (mismo turno, un solo deshacer).
   const frames = getState().doc.root.filter((id) => !s.doc.nodes[id] && getState().doc.nodes[id]?.type === 'frame')
   if (frames.length && !err && !stopped) {
@@ -90,12 +109,23 @@ export async function runAI(prompt: string) {
     updateTurn(t.id, (x) => ({ ...x, thinking: 'Reviso el diseño con una captura…' }))
     const folders = (getState().turns.find((x) => x.id === t.id)?.carpetas ?? []).map((c) => ({ id: c.id, role: c.papel }))
     // Todos los frames nuevos (el servidor acepta hasta 24 en una revisión).
-    const rerr = await stream(a, { prompt: t.prompt, doc: getState().doc, selection: [], history: [], review: { frames: frames.slice(0, 24) }, folders })
+    const rerr = await stream(a, { prompt: t.prompt, doc: getState().doc, selection: [], history: [], review: { frames: frames.slice(0, 24) }, folders, ...modeBody })
     if (rerr && !stopped) skipStep(a, { op: 'note', text: 'Revisión' }, rerr)
     await drain()
     reviewing = false
   }
   finishTurn()
+}
+
+/** Si la pasada se cortó por largo, hasta dos más que siguen con lo que falte (mismo turno). */
+async function keepGoing(a: Agent, t: Turn, extra: object) {
+  for (let i = 0; i < 2 && cortado && !stopped; i++) {
+    cortado = false
+    updateTurn(t.id, (x) => ({ ...x, thinking: 'La respuesta se cortó: sigo con lo que falta…' }))
+    const e = await stream(a, { prompt: t.prompt, doc: getState().doc, selection: [], history: [], continuar: true, ...extra })
+    if (e && !stopped) skipStep(a, { op: 'note', text: 'Continuación' }, e)
+    await drain()
+  }
 }
 
 function startTurn(prompt: string, extra: Partial<Turn> = {}): Turn {
@@ -127,10 +157,13 @@ async function stream(a: Agent, body: object): Promise<string | null> {
       if (stopped) return
       if (event === 'start') {
         // Estilo detectado por la petición: se queda guardado en el documento (y se deshace con el turno).
-        const estilo = (data as { estilo?: string | null }).estilo ?? undefined
-        updateTurn(turnId, (x) => ({ ...x, status: 'streaming', estilo }))
+        const d = data as { estilo?: string | null; modo?: Turn['modo']; referencia?: string; movil?: boolean }
+        const estilo = d.estilo ?? undefined
+        if (d.movil) movil = true
+        updateTurn(turnId, (x) => ({ ...x, status: 'streaming', estilo: estilo ?? x.estilo, ...(d.modo && { modo: d.modo, referencia: d.referencia }) }))
         if (estilo && !getState().doc.style) live({ ...getState().doc, style: estilo })
       }
+      else if (event === 'cortado') cortado = true
       else if (event === 'thinking') {
         if (a === agents[0]) updateTurn(turnId, (x) => ({ ...x, thinking: ((x.thinking ?? '') + (data as { text: string }).text).slice(-600) }))
       } else if (event === 'op') {
@@ -451,7 +484,7 @@ async function animateDiff(from: Doc, to: Doc) {
 // ───────────────────────── Ejecutar y animar una operación ─────────────────────────
 
 async function perform(op: Op, a: Agent) {
-  if (op.op === 'note') return
+  if (op.op === 'note' || op.op === 'cambio') return
   const prev = getState().doc
   const next = applyOp(prev, op) // lanza si no se puede aplicar
   // Se aplica sobre el documento del momento: otros agentes pueden haberlo cambiado mientras este animaba.

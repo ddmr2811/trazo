@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, type CSSProperties } from 'react'
 import { getState, commit, setState, useStore } from '../store.ts'
 import { useOverride } from '../overrides.ts'
 import { updateNode, type TNode } from '../doc.ts'
-import { dotsCss, modeOf, nodeTransform, paintCss } from '../paint.ts'
+import { dotsCss, modeOf, nodeTransform, paintCss, panelOff } from '../paint.ts'
 import { imgUrl } from '../treat.ts'
 import { mixOklab, withAlpha } from '../../shared/color.ts'
 import { controlBox, glassStyle } from '../glass.ts'
@@ -68,7 +68,9 @@ export const NodeView = memo(function NodeView({ id }: { id: string }) {
   const status = useStore((s) => (base?.parent ? s.doc.nodes[base.parent]?.web?.status : undefined))
   // Modo de las variables en el que se ve (claro u oscuro): decide sus capas de fondo y lo que solo sale en un modo.
   const mode = useStore((s) => modeOf(s.doc, id))
-  if (!base || base.hidden || (base.web?.mode && base.web.mode !== mode)) return null
+  // Panel de pestañas que no es el de la activa: en el lienzo no se ve (en la web, al pulsar su pestaña).
+  const off = useStore((s) => !!s.doc.nodes[id]?.web?.panel && panelOff(s.doc, s.doc.nodes[id]))
+  if (!base || base.hidden || off || (base.web?.mode && base.web.mode !== mode)) return null
   const n = ov ? { ...base, ...ov } : base
   const drawing = ov?._draw !== undefined && ov._draw < 1
   const fillAlpha = ov?._fill ?? 1

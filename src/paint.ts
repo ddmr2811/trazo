@@ -16,8 +16,22 @@ export function nodeTransform(n: TNode, scale?: number) {
 
 /** El modo de las variables en el que se ve un nodo: el de su frame (themeMode) o el del documento. */
 export function modeOf(doc: Doc, id: string): string {
-  for (let n: TNode | undefined = doc.nodes[id]; n; n = n.parent ? doc.nodes[n.parent] : undefined) if (n.themeMode) return n.themeMode
+  for (let n: TNode | undefined = doc.nodes[id]; n; n = n.parent ? doc.nodes[n.parent] : undefined) if (n.themeMode && !(n.parent === null && pageToggle(doc, n))) return n.themeMode
   return doc.mode ?? (doc.modes ?? ['light'])[0]
+}
+/** Una página (frame raíz) con botón de tema: su themeMode es el tema con el que arranca, no uno fijo (si no, el botón no haría nada). */
+export function pageToggle(doc: Doc, root: TNode): boolean {
+  const walk = (id: string): boolean => { const n = doc.nodes[id]; return !!n && (!!n.web?.theme || n.children.some(walk)) }
+  return walk(root.id)
+}
+
+/** Un panel de pestañas que no es el de la pestaña activa (web.tab con on, o la primera): no se ve. */
+export function panelOff(doc: Doc, n: TNode): boolean {
+  const p = n.web?.panel
+  if (!p) return false
+  let on = 0
+  for (const x of Object.values(doc.nodes)) if (x.web?.tab?.group === p.group && x.web.tab.on) { on = x.web.tab.i; break }
+  return p.i !== on
 }
 
 /** Grano de película hecho con ruido SVG (feTurbulence), del color pedido: nada de imágenes de fuera. */

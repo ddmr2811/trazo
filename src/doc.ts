@@ -199,6 +199,7 @@ export const syncedFrom = new WeakMap<Doc, Doc>()
 function applyOpRaw(doc: Doc, op: Op): Doc {
   switch (op.op) {
     case 'note':
+    case 'cambio':
       return doc
     case 'create': {
       if (doc.nodes[op.id]) throw new OpError(`ya existe un nodo «${op.id}»`)

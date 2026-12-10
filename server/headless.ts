@@ -61,31 +61,60 @@ export async function apply(doc: Doc, input: string | unknown[]): Promise<{ doc:
 }
 
 /** Pide un diseño o un cambio al Claude de Trazo (por su servidor) y aplica las operaciones que devuelve. */
-export async function ask(doc: Doc, prompt: string, selection: string[] = [], review = true): Promise<{ doc: Doc; note: string; results: string[]; error?: string; reviewed?: { note: string; results: string[]; before: Doc } }> {
-  const r = await askOnce(doc, { prompt, doc, selection, history: [] })
-  // Como en la app: si ha creado frames, una revisión con captura y una pasada de arreglos.
+export async function ask(doc: Doc, prompt: string, selection: string[] = [], review = true, opts: { mode?: 'auto' | 'desde_cero' | 'mejorar_web'; reference?: string } = {}): Promise<{ doc: Doc; note: string; results: string[]; error?: string; modo?: string; cambios?: Op[]; mobile?: string; reviewed?: { note: string; results: string[]; before: Doc } }> {
+  const mb = { mode: opts.mode ?? 'auto', ...(opts.reference && { reference: opts.reference }) }
+  let r = await askOnce(doc, { prompt, doc, selection, history: [], ...mb })
+  const cambios = [...r.cambios]
+  // Como la app: si una pasada se corta por largo, hasta dos más que siguen con lo que falte.
+  const keepGoing = async (cur: typeof r, extra: object) => {
+    for (let i = 0; i < 2 && cur.cortado && !cur.error; i++) {
+      const c = await askOnce(cur.doc, { prompt, doc: cur.doc, selection: [], history: [], continuar: true, ...mb, ...extra })
+      cambios.push(...c.cambios)
+      cur = { ...cur, doc: c.doc, results: [...cur.results, ...c.results], error: c.error, cortado: c.cortado }
+    }
+    return cur
+  }
+  r = await keepGoing(r, {})
+  // Como en la app: la versión móvil (si el servidor la pide) y, si ha creado frames, una revisión con captura.
+  const desk = r.doc.root.filter((id) => !doc.nodes[id] && r.doc.nodes[id]?.type === 'frame' && r.doc.nodes[id].w >= 1000)
+  let mobile: string | undefined
+  if (r.movil && desk.length && !r.error) {
+    let m = await askOnce(r.doc, { prompt, doc: r.doc, selection: [], history: [], mobileOf: desk[0], ...mb })
+    cambios.push(...m.cambios)
+    m = await keepGoing(m, { mobileOf: desk[0] })
+    mobile = m.doc.root.find((id) => !r.doc.nodes[id] && m.doc.nodes[id]?.web?.mobile)
+    r = { ...r, doc: m.doc, results: [...r.results, ...m.results], error: m.error }
+  }
   const frames = r.doc.root.filter((id) => !doc.nodes[id] && r.doc.nodes[id]?.type === 'frame')
-  if (!review || r.error || !frames.length) return r
-  const rev = await askOnce(r.doc, { prompt, doc: r.doc, selection: [], history: [], review: { frames } })
-  return { ...r, doc: rev.doc, error: rev.error, reviewed: { note: rev.note, results: rev.results, before: r.doc } }
+  if (!review || r.error || !frames.length) return { ...r, cambios, mobile }
+  const rev = await askOnce(r.doc, { prompt, doc: r.doc, selection: [], history: [], review: { frames }, ...mb })
+  return { ...r, doc: rev.doc, error: rev.error, cambios: [...cambios, ...rev.cambios], mobile, reviewed: { note: rev.note, results: rev.results, before: r.doc } }
 }
 
-async function askOnce(doc: Doc, body: object): Promise<{ doc: Doc; note: string; results: string[]; error?: string }> {
+/** Solo la revisión automática (captura y fallos medidos) sobre unos frames ya hechos, como la que va tras generar. */
+export async function reviewOnly(doc: Doc, prompt: string, frames: string[], opts: { mode?: 'auto' | 'desde_cero' | 'mejorar_web'; reference?: string } = {}) {
+  return askOnce(doc, { prompt, doc, selection: [], history: [], review: { frames }, mode: opts.mode ?? 'auto', ...(opts.reference && { reference: opts.reference }) })
+}
+
+async function askOnce(doc: Doc, body: object): Promise<{ doc: Doc; note: string; results: string[]; error?: string; modo?: string; movil?: boolean; cortado?: boolean; cambios: Op[] }> {
   const res = await fetch(`${TRAZO_URL}/api/ai`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-  if (!res.ok || !res.body) return { doc, note: '', results: [], error: `El servidor de Trazo respondió ${res.status}` }
+  if (!res.ok || !res.body) return { doc, note: '', results: [], cambios: [], error: `El servidor de Trazo respondió ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}` }
   const text = await res.text()
   const ops: Op[] = []
   let note = ''
   let error: string | undefined
+  let modo: string | undefined, movil = false, cortado = false
   for (const block of text.split('\n\n')) {
     const ev = block.match(/^event: (\w+)/m)?.[1]
     const data = block.match(/^data: (.*)$/m)?.[1]
     if (!ev || !data) continue
     if (ev === 'op') { const op = JSON.parse(data) as Op; if (op.op === 'note') note ||= op.text; ops.push(op) }
     if (ev === 'error') error = JSON.parse(data).message
+    if (ev === 'start') { const d = JSON.parse(data); modo = d.modo ?? modo; movil ||= !!d.movil }
+    if (ev === 'cortado') cortado = true
   }
   const r = await apply(doc, ops)
-  return { ...r, note, error }
+  return { ...r, note, error, modo, movil, cortado, cambios: ops.filter((o) => o.op === 'cambio') }
 }
 
 /** Abre la app de Trazo con el documento (Playwright) para capturar un frame o sacar su HTML. */

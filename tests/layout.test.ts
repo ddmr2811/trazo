@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import type { Op } from '../shared/ops.ts'
 import { applyOp, emptyDoc, normalizeDoc, updateNode } from '../src/doc.ts'
 import { relayout } from '../src/layout.ts'
+import { apply } from '../server/headless.ts'
 
 const build = (ops: Op[]) => ops.reduce(applyOp, emptyDoc())
 
@@ -53,4 +54,31 @@ test('los documentos de la versión 1 se abren como versión 2 sin perder nada',
   const d = normalizeDoc(v1 as never)
   expect(d.version).toBe(2)
   expect((d.nodes.f as unknown as { extra: string }).extra).toBe('se conserva')
+})
+
+const row = (wrap: boolean) => [
+  { op: 'create', id: 'pie', type: 'frame', parent: null, props: { x: 0, y: 0, w: 390, h: 200, fill: '#000000' } },
+  { op: 'create', id: 'enlaces', type: 'frame', parent: 'pie', props: { x: 20, y: 20, w: 350, h: 20, sizeH: 'hug', clip: true, layout: { dir: 'row', gap: 16, pad: [0, 0, 0, 0], align: 'center', justify: 'start', ...(wrap && { wrap: true }) } } },
+  ...['GitHub', 'Mi Arch', 'Lo principal', 'Tracker de IA', 'Precios'].map((t, i) => ({ op: 'create', id: `e${i}`, type: 'text', parent: 'enlaces', props: { text: t, fontSize: 13, sizeW: 'hug', ...(i < 2 && { web: { link: 'https://ejemplo.es' } }) } })),
+]
+
+test('Una fila de enlaces con wrap pasa a la línea siguiente en vez de salirse (pie móvil)', async () => {
+  const { doc } = await apply({ ...emptyDoc(), name: 'x' }, row(true))
+  const kids = doc.nodes.enlaces.children.map((c) => doc.nodes[c])
+  // Nada se sale de los 350 de la fila, y la fila crece hasta su última línea.
+  expect(Math.max(...kids.map((k) => k.x + k.w))).toBeLessThanOrEqual(350)
+  expect(new Set(kids.map((k) => k.y)).size).toBeGreaterThan(1)
+  expect(doc.nodes.enlaces.h).toBeGreaterThanOrEqual(Math.max(...kids.map((k) => k.y + k.h)))
+  // Sin wrap, la misma fila se sale (era el «Precios» cortado).
+  const sin = (await apply({ ...emptyDoc(), name: 'x' }, row(false))).doc
+  expect(Math.max(...sin.nodes.enlaces.children.map((c) => sin.nodes[c].x + sin.nodes[c].w))).toBeGreaterThan(350)
+})
+
+test('Un enlace de fuera deja sitio a su flecha ↗ (no se parte «Mi Arch» en «Mi»)', async () => {
+  const one = (link: boolean) => apply({ ...emptyDoc(), name: 'x' }, [
+    { op: 'create', id: 'f', type: 'frame', parent: null, props: { x: 0, y: 0, w: 390, h: 40, layout: { dir: 'row', gap: 16, pad: [0, 0, 0, 0], align: 'center', justify: 'start' } } },
+    { op: 'create', id: 't', type: 'text', parent: 'f', props: { text: 'Mi Arch', fontSize: 13, sizeW: 'hug', ...(link && { web: { link: 'https://ejemplo.es' } }) } },
+  ])
+  const [con, sin] = [(await one(true)).doc.nodes.t.w, (await one(false)).doc.nodes.t.w]
+  expect(con - sin).toBeGreaterThanOrEqual(Math.ceil(13 * 0.95))
 })

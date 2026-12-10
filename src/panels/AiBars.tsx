@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Columns3, LayoutList, Square, Undo2 } from 'lucide-react'
+import { ArrowUp, Columns3, LayoutList, Square, Undo2, Wand2 } from 'lucide-react'
 import { commit, getState, setState, useStore, type Speed } from '../store.ts'
 import { canUndoTurn, labelOf, runAI, runVariants, stopAI, stopReplay, undoTurn } from '../agent/runner.ts'
 import { canVary, type Doc } from '../doc.ts'
@@ -82,6 +82,7 @@ export function PromptBar() {
         aria-label="Petición para Claude"
       />
       {!busy && !readOnly && <FolderPicker />}
+      {!busy && !readOnly && <ModePicker />}
       {!busy && !readOnly && <StylePicker />}
       {!busy && !readOnly && (
         <button className="vary" disabled={!vary} onClick={() => { if (vary) { runVariants(vary, text); setText('') } }}
@@ -97,6 +98,48 @@ export function PromptBar() {
         <button className="send" title="Enviar  Intro" aria-label="Enviar" disabled={!text.trim()} onClick={send}>
           <ArrowUp size={18} strokeWidth={2.25} />
         </button>
+      )}
+    </div>
+  )
+}
+
+const MODOS = [
+  { id: 'auto', nombre: 'Auto', ayuda: 'Con una web de referencia, la mejora; sin ella, desde cero' },
+  { id: 'desde_cero', nombre: 'Desde cero', ayuda: 'Solo con la idea: Trazo propone las secciones y escribe todo' },
+  { id: 'mejorar_web', nombre: 'Mejorar web', ayuda: 'Rediseña una web que ya existe respetando su contenido; cada texto que cambie, para aprobar' },
+] as const
+
+/** Modo del encargo (Auto, Desde cero o Mejorar web) y la web de referencia (ruta local dentro de TRAZO_REF_ROOT o URL https). */
+function ModePicker() {
+  const mode = useStore((s) => s.aiMode)
+  const ref = useStore((s) => s.aiRef)
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const close = () => setOpen(false)
+    window.addEventListener('pointerdown', close)
+    return () => window.removeEventListener('pointerdown', close)
+  }, [open])
+  const cur = MODOS.find((m) => m.id === mode) ?? MODOS[0]
+  return (
+    <div className="style-pick mode-pick" onPointerDown={(e) => e.stopPropagation()}>
+      <button className={`vary${mode !== 'auto' || ref ? ' on' : ''}`} onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-expanded={open} aria-label={`Modo: ${cur.nombre}`} title={cur.ayuda}>
+        <Wand2 size={16} strokeWidth={1.75} /> {cur.nombre}{ref ? ` · ${ref.split('/').pop()!.slice(0, 22)}` : ''}
+      </button>
+      {open && (
+        <div className="popover up mode-pop" role="dialog" aria-label="Modo del encargo">
+          <div role="radiogroup" aria-label="Modo">
+            {MODOS.map((m) => (
+              <button key={m.id} role="radio" aria-checked={m.id === mode} className={`menu-item${m.id === mode ? ' on' : ''}`} onClick={() => setState({ aiMode: m.id })}>
+                <span>{m.nombre}<small>{m.ayuda}</small></span>
+              </button>
+            ))}
+          </div>
+          <label className="mode-ref">Web de referencia
+            <input value={ref} spellCheck={false} placeholder="/ruta/a/tu/web.html o https://…" aria-label="Web de referencia"
+              onChange={(e) => setState({ aiRef: e.target.value.trim() })} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') setOpen(false) }} />
+          </label>
+        </div>
       )}
     </div>
   )

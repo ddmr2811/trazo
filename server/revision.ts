@@ -9,6 +9,7 @@ import { promisify } from 'node:util'
 import type { Doc } from '../shared/ops.ts'
 import { capture } from './headless.ts'
 import { RULE_NAMES, tells } from './tells.ts'
+import type { RefAllow } from './ref-web.ts'
 
 const run = promisify(execFile)
 type Part = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
@@ -37,7 +38,7 @@ async function tiles(png: Buffer): Promise<string[]> {
 export const framesToReview = (doc: Doc, frames: string[]) => frames.filter((id) => doc.root.includes(id) && doc.nodes[id]?.type === 'frame')
 
 /** Partes del mensaje de revisión: capturas de los frames y fallos detectados en ellos. */
-export async function reviewParts(doc: Doc, frames: string[], prompt: string, opts: { fondos?: boolean } = {}): Promise<{ parts: Part[]; count: number }> {
+export async function reviewParts(doc: Doc, frames: string[], prompt: string, opts: { fondos?: boolean; allow?: RefAllow } = {}): Promise<{ parts: Part[]; count: number }> {
   const ids = framesToReview(doc, frames)
   const inside = (id: string): boolean => ids.includes(id) || (!!doc.nodes[id]?.parent && inside(doc.nodes[id].parent!))
   const found = tells(doc, prompt, opts).filter((t) => !t.id || inside(t.id))
@@ -55,7 +56,7 @@ export async function reviewParts(doc: Doc, frames: string[], prompt: string, op
 
 Fallos medidos:
 ${list}
-
+${opts.allow ? '\nEs una web que ya existe («Mejorar web»): no quites secciones, textos, cifras ni imágenes de la referencia y no los reescribas; arregla el diseño. Si cambias un texto, con su línea {"op":"cambio",…}.\n' : ''}
 Mira las capturas como lo vería Dani y corrige en una sola pasada lo que esté mal: los fallos de la lista, textos que se pisan o se salen de su caja, botones cortados o fuera de su sitio, poco contraste, letra demasiado pequeña, huecos descompensados, una foto que no pega con el negocio cualquier cosa que incumpla las reglas de «Gusto» y lo que le quite el aire premium de Sepal: la marca pequeña en la portada, letra de plantilla a tamaño medio, cajitas donde iría una lista o un panel, poco aire entre tramos o fotos sin el tratamiento común. Todo texto sobre una foto se tiene que leer a la primera: si no, pásalo al papel o pon encima de la foto un rect plano de tinta con opacidad 0,3–0,5 (nunca un degradado). Usa update, move o delete sobre los ids que hay (create solo si falta algo). No rehagas lo que está bien ni cambies la dirección visual ni la idea de la marca («Marca» en el documento). Primera línea: una nota que diga qué vas a corregir; si no hay nada que corregir, solo esa nota.`,
   })
   return { parts, count: found.length }

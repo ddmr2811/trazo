@@ -47,3 +47,26 @@ test('Contraste en claro y en oscuro sobre una franja con degradado por modo (As
   expect(r.some((x) => x.startsWith('contraste bien'))).toBe(false)
   expect(r.some((x) => x.startsWith('contraste arriba'))).toBe(false) // el mismo gris pasa donde el degradado aún es blanco (o casi negro)
 })
+
+test('Una página con botón de tema se mide en claro aunque arranque en oscuro (themeMode de la página)', async () => {
+  const r = (await run([
+    { op: 'var', id: 'fondo', type: 'color', values: { light: '#FFFFFF', dark: '#000000' } },
+    { op: 'create', id: 'web', type: 'frame', parent: null, props: { x: 0, y: 0, w: 1440, h: 400, fill: '#000000', bind: { fill: 'fondo' }, themeMode: 'dark' } },
+    { op: 'create', id: 'tema', type: 'frame', parent: 'web', props: { x: 1300, y: 10, w: 96, h: 32, fill: '#2C2C2E', web: { theme: true } } },
+    // Blanco fijo: se lee en oscuro, pero en claro queda blanco sobre blanco.
+    { op: 'create', id: 'fijo', type: 'text', parent: 'web', props: { x: 100, y: 100, w: 400, h: 22, text: 'Texto sin variable', fontSize: 16, fill: '#F5F5F7' } },
+  ], true))
+  expect(r.filter((x) => x.startsWith('contraste fijo'))).toEqual([expect.stringContaining('claro')])
+})
+
+test('Un hijo de una instancia se puede atar a una variable con su override (y cambia con el tema)', async () => {
+  const { doc } = await apply({ ...emptyDoc(), name: 'x' }, [
+    { op: 'var', id: 'tinta', type: 'color', values: { light: '#111111', dark: '#EEEEEE' } },
+    { op: 'create', id: 'campo', type: 'frame', parent: null, props: { x: 0, y: 0, w: 300, h: 48, fill: '#ffffff', main: true } },
+    { op: 'create', id: 'campo-ph', type: 'text', parent: 'campo', props: { x: 10, y: 10, w: 200, h: 20, text: 'Elige', fill: '#999999' } },
+    { op: 'create', id: 'uno', type: 'frame', parent: null, props: { x: 0, y: 100, instanceOf: 'campo', overrides: { 'campo-ph': { fill: '#F5F5F7', bind: { fill: 'tinta' } } } } },
+  ])
+  const kid = Object.values(doc.nodes).find((n) => n.parent === 'uno' && n.type === 'text')!
+  expect(kid.bind).toEqual({ fill: 'tinta' })
+  expect(kid.fill).toBe('#111111') // el valor de la variable en el modo del documento, no el color fijo
+})

@@ -29,6 +29,8 @@ import { treated } from './tratamiento.ts'
 import type { Doc, Op } from '../shared/ops.ts'
 import { ESTILOS, elegirEstilo } from './estilos/index.ts'
 import { COMPONENTS } from '../shared/components/index.ts'
+import { sinTilde } from '../shared/nombre.ts'
+import { REF_ROOT, RefError, assetDataUrl, assetFile, loadReference, referenceAllow, referenceBrief, referenceIn, referenceShots, type Inventory } from './ref-web.ts'
 
 const root = new URL('..', import.meta.url).pathname
 if (existsSync(root + '.env')) process.loadEnvFile(root + '.env')
@@ -76,6 +78,43 @@ const aiRequest = z.object({
       fotos: z.object({ sector: z.array(z.string().max(40)).max(8), respaldo: z.array(z.string().max(60)).max(4) }).optional(),
     })
     .optional(),
+  /** Modo: desde cero (solo la idea) o mejorar una web que ya existe; auto = con referencia, mejorar. */
+  mode: z.enum(['auto', 'desde_cero', 'mejorar_web']).default('auto'),
+  /** Web de referencia: ruta dentro de TRAZO_REF_ROOT (HTML o maqueta) o URL https. */
+  reference: z.string().max(2000).optional(),
+  /** Pasada de la versión móvil (390) de este frame de escritorio. */
+  mobileOf: z.string().max(48).optional(),
+  /** La pasada anterior se cortó por largo: seguir con lo que falte. */
+  continuar: z.boolean().optional(),
+})
+
+/** El HTML de una referencia por URL: solo https a direcciones públicas, 4 redirecciones y 5 MB como mucho. */
+async function fetchRefHtml(raw: string): Promise<string> {
+  let url = await safeUrl(raw)
+  for (let hop = 0; hop < 4; hop++) {
+    const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15000), headers: { 'user-agent': 'Mozilla/5.0 Trazo' } })
+    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { url = await safeUrl(new URL(res.headers.get('location')!, url).toString()); continue }
+    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('html')) throw new RefError('esa dirección no devuelve una página web')
+    const buf = new Uint8Array(await res.arrayBuffer())
+    if (buf.byteLength > 5 * 1024 * 1024) throw new RefError('la página es demasiado grande')
+    return new TextDecoder().decode(buf)
+  }
+  throw new RefError('demasiadas redirecciones')
+}
+
+// Imágenes propias de una web de referencia (guardadas al leerla) y su inventario, para verlo.
+app.get('/api/ref-asset/:id', (c) => {
+  const a = assetFile(c.req.param('id'))
+  if (!a) return c.json({ error: 'No existe esa imagen' }, 404)
+  return new Response(readFileSync(a.file), { headers: { 'content-type': a.mime, 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' } })
+})
+app.get('/api/referencia', async (c) => {
+  try {
+    const inv = await loadReference(c.req.query('ref') ?? '', fetchRefHtml)
+    return c.json({ ...inv, texts: undefined })
+  } catch (e) {
+    return c.json({ error: e instanceof RefError ? e.message : 'No se pudo leer la referencia' }, 400)
+  }
 })
 
 const directionsRequest = z.object({ prompt: z.string().max(4000).default(''), doc: docSchema, of: z.string().max(48) })
@@ -197,8 +236,19 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
     const i = parsed.error.issues[0]
     return c.json({ error: `Petición no válida (${i?.path.join('.')}: ${i?.message})` }, 400)
   }
-  const { prompt, doc, selection, history, variant, review, folders } = parsed.data
+  const { prompt, doc, selection, history, variant, review, folders, mode, reference, mobileOf, continuar } = parsed.data
   if (variant && (doc.nodes[variant.frame]?.type !== 'frame' || !doc.nodes[variant.of])) return c.json({ error: 'Petición no válida (variant)' }, 400)
+  if (mobileOf && doc.nodes[mobileOf]?.type !== 'frame') return c.json({ error: 'Petición no válida (mobileOf)' }, 400)
+  // Modo: con una web de referencia (en la petición o en el texto), mejorarla; sin ella, desde cero.
+  const refSrc = variant ? null : reference || referenceIn(prompt)
+  const modo: 'desde_cero' | 'mejorar_web' = mode === 'auto' ? (refSrc ? 'mejorar_web' : 'desde_cero') : mode
+  let inv: Inventory | null = null
+  if (modo === 'mejorar_web') {
+    if (!refSrc) return c.json({ error: `Para mejorar una web, pon su dirección (https://…) o su archivo dentro de ${REF_ROOT}` }, 400)
+    try { inv = await loadReference(refSrc, fetchRefHtml) } catch (e) { return c.json({ error: `No se pudo leer la referencia: ${e instanceof RefError ? e.message : (e as Error).message}` }, 400) }
+  }
+  // La versión móvil, en otra pasada: al mejorar una web o si el encargo la pide.
+  const movil = !review && !mobileOf && !variant && (modo === 'mejorar_web' || /m[oó]vil|\b390\b|responsive|adaptad[ao] al m/i.test(prompt))
 
   // Estilo: el del documento (selector) o el que pida el texto. Sus reglas van con el prompt de sistema solo si está activo.
   const estilo = variant ? null : elegirEstilo(doc.style, prompt)
@@ -208,20 +258,20 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
   // Piezas sueltas (tarjetas, posts, carrusel), no una web: sin el paso de identidad, en fila y al tamaño pedido.
   const piezas = /\btarjetas?\b|\bposts?\b|carrusel|\b\d\s*[x×:]\s*\d\b/i.test(prompt) && !/\bweb\b|landing|p[aá]gina/i.test(prompt)
   // Capa de gusto (skills de diseño destiladas y, en lo de Dani, el kit «dm») según el tipo de encargo.
-  const taste = gusto(prompt, `${doc.name} ${variant?.tipo ?? ''}${conKit ? ' marca dm' : ''}`, { glass: estilo?.id === 'glass', apple: estilo?.id === 'apple' })
+  const taste = gusto(prompt, `${doc.name} ${variant?.tipo ?? ''}${conKit ? ' marca dm' : ''}`, { glass: estilo?.id === 'glass', apple: estilo?.id === 'apple', ref: !!inv, mobileOf: mobileOf ?? null })
   const messages: { role: string; content: string | Awaited<ReturnType<typeof refParts>> }[] = [{ role: 'system', content: [SYSTEM_PROMPT, estilo?.reglas, taste.text].filter(Boolean).join('\n\n') }]
   for (const h of history) {
     messages.push({ role: 'user', content: h.prompt }, { role: 'assistant', content: h.summary })
   }
   const brief = variant ? `\n\n${variantBrief(doc as never, variant)}` : ''
-  const ask = `${describeDoc(doc as never, selection)}${brief}\n\nPetición: ${prompt}`
+  const ask = `${describeDoc(doc as never, selection)}${brief}\n\nPetición: ${prompt}${movil ? '\n\nEn esta pasada, solo la web de escritorio (1440). La versión móvil (390) va después, en otra pasada: no la dibujes ahora.' : ''}${mobileOf ? `\n\nAhora la versión móvil (390) del frame «${mobileOf}».` : ''}${continuar ? '\n\nTu respuesta anterior se cortó por largo. Sigue en el mismo frame con lo que falte (mira el documento: lo que ya está no se repite ni se vuelve a crear), sección por sección y en orden, hasta el pie. Sin variables, páginas ni marca: ya existen.' : ''}`
   // Referencias de Dani como imágenes, solo al diseñar algo nuevo (no en retoques ni en las variantes, que ya llevan dirección).
-  const isNew = !variant && !review && (!doc.root.length || (/\b(dise[nñ]a|crea|haz|hazme|monta|rehaz|redise[nñ]a)/i.test(prompt) && /landing|portada|web|p[aá]gina|pantalla|home|app|panel|dashboard|onboarding|tienda/i.test(prompt)))
+  const isNew = !variant && !review && !mobileOf && !continuar && (!doc.root.length || (/\b(dise[nñ]a|crea|haz|hazme|monta|rehaz|redise[nñ]a)/i.test(prompt) && /landing|portada|web|p[aá]gina|pantalla|home|app|panel|dashboard|onboarding|tienda/i.test(prompt)))
   if (review) {
     // En la revisión, el kit «dm» vuelve a ir delante en lo personal: es contra lo que se mide.
     // Si el turno recreó el fondo de una carpeta de referencia, sus degradados a lo ancho no son un fallo que quitar.
     const fondos = [...folders.map((f) => f.role), ...CARPETAS.detectar(prompt).map((f) => f.papel)].includes('referencia')
-    const rev = await reviewParts(doc as never, review.frames, prompt, { fondos })
+    const rev = await reviewParts(doc as never, review.frames, prompt, { fondos, allow: inv ? referenceAllow(inv) : undefined })
     const kit = taste.kind === 'personal' ? await refParts('personal', prompt) : []
     messages.push({ role: 'user', content: [...kit, { type: 'text', text: describeDoc(doc as never, []) }, ...rev.parts] })
   }
@@ -245,6 +295,10 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
       const r = await CARPETAS.resolverSrc(op.props.src)
       return r.ok ? { op: { ...op, props: { ...op.props, src: r.src } } } : { error: r.error }
     }
+    // Textos de la referencia por su forma «sin comillas ni tildes del nombre», para ver qué ha cambiado.
+    const refKey = (t: string) => t.toLowerCase().replace(/[«»“”"']/g, '').replace(/martín/g, 'martin').replace(/\s+/g, ' ').trim()
+    const refKeys = inv ? new Map(inv.texts.map((t) => [refKey(t), t])) : null
+    const said = new Set<string>()
     const parser = new OpLineParser((r) => {
       if (r.ok && r.op.op === 'component') {
         const comp = COMPONENTS[r.op.component]
@@ -258,6 +312,33 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
       if (r.ok) {
         // Fuera del estilo Glass el cristal sigue prohibido: la marca web.glass no pasa.
         if ((r.op.op === 'create' || r.op.op === 'update') && r.op.props.web?.glass && estilo?.id !== 'glass') { const { glass: _g, ...web } = r.op.props.web; r.op.props = { ...r.op.props, web } }
+        // Imagen propia de la web de referencia: va incrustada (sirve igual en el lienzo y en la web exportada), sin tratar.
+        if (r.op.op === 'create' || r.op.op === 'update') {
+          const refUrl = (src: unknown) => (typeof src === 'string' && src.startsWith('ref:') ? assetDataUrl(src.slice(4).trim()) ?? '' : null)
+          const u = refUrl(r.op.props.src)
+          if (u !== null) r.op.props = { ...r.op.props, src: u, rawImage: true }
+          // También en los cambios de una instancia (la tarjeta de un carrusel hecha con un componente).
+          if (r.op.props.overrides) r.op.props = { ...r.op.props, overrides: Object.fromEntries(Object.entries(r.op.props.overrides).map(([k, o]) => { const v = refUrl(o.src); return [k, v === null ? o : { ...o, src: v, rawImage: true }] })) }
+          // La pasada móvil: su frame de página es la versión móvil aunque la IA no lo marque.
+          if (mobileOf && r.op.op === 'create' && r.op.type === 'frame' && !r.op.parent && (r.op.props.w ?? 0) <= 480) r.op.props = { ...r.op.props, web: { ...r.op.props.web, mobile: true } }
+        }
+        // Reglas de Dani: su nombre siempre sin tilde (en cualquier encargo) y, en lo suyo, comillas rectas (nunca « »).
+        if ((r.op.op === 'create' || r.op.op === 'update') && typeof r.op.props.text === 'string') r.op.props = { ...r.op.props, text: sinTilde(taste.kind === 'personal' ? r.op.props.text.replace(/[«»“”]/g, '"') : r.op.props.text) }
+        // Al mejorar una web, todo texto que se parece a uno de la referencia pero no es igual es un cambio que se ve
+        // (lo haya corregido Trazo o la IA). En la pasada móvil no se repiten.
+        if (refKeys && !mobileOf && (r.op.op === 'create' || r.op.op === 'update') && typeof r.op.props.text === 'string') {
+          const now = r.op.props.text, orig = refKeys.get(refKey(now))
+          if (orig && orig.replace(/\s+/g, ' ') !== now.replace(/\s+/g, ' ') && !said.has(`${orig}→${now}`)) {
+            said.add(`${orig}→${now}`)
+            const op = r.op
+            const motivo = /[«»“”]/.test(orig) && !/[«»“”]/.test(now) ? 'Regla de Dani: comillas rectas, nunca « »' : /Martín/.test(orig) && !/Martín/.test(now) ? 'Regla de Dani: «Martin», sin tilde' : 'Ajuste de tipografía'
+            later(() => send('op', resolveIcon(op)))
+            later(() => send('op', { op: 'cambio', id: op.id, antes: orig, despues: now, motivo, label: 'Cambio respecto a la web' }))
+            return
+          }
+        }
+        // Cambios que propone la IA: uno por texto.
+        if (r.op.op === 'cambio') { if (said.has(`${r.op.antes}→${r.op.despues}`)) return; said.add(`${r.op.antes}→${r.op.despues}`) }
         // «"path":"simbolo"»: el símbolo de la identidad, sin que la IA tenga que copiar su trazado.
         if ((r.op.op === 'create' || r.op.op === 'update') && r.op.props.path === 'simbolo' && symbolPath?.path) r.op.props = { ...r.op.props, path: symbolPath.path, vb: [100, 100], fillRule: symbolPath.fillRule }
         // Un frame interior sin relleno es un contenedor (una fila, una columna): transparente, no blanco.
@@ -286,7 +367,7 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
             await send('thinking', { text: `Carpeta abierta: ${a.nombre} · hoja de contacto${a.leeme ? ' + notas' : ''} · ${a.papel === 'materia_prima' ? 'materia prima' : 'referencia'}\n` })
           }
         }
-        if (isNew && taste.kind !== 'app' && !piezas) {
+        if (isNew && taste.kind !== 'app' && !piezas && modo === 'desde_cero') {
           await send('start', { model: AI_MODEL, estilo: estilo?.id ?? null, gusto: taste.kind, fase: 'alma' })
           await send('thinking', { text: 'Busco la metáfora de la marca: tres del mundo real y me quedo con la que no valdría para cualquiera del sector…\n' })
           const t0 = Date.now()
@@ -318,10 +399,18 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
             tone = moodRefs(id.referencias)
           }
         }
-        const refs = isNew ? await refParts(taste.kind, `${prompt} ${doc.name}`, tone) : []
-        const text = `${ask}${idBrief}${piezas ? `\n\n${PIEZAS}` : ''}`
-        const folderParts = await carpetaParts(abiertas)
-        messages.push({ role: 'user', content: refs.length || folderParts.length ? [...folderParts, ...refs, { type: 'text', text }] : text })
+        // Mejorar una web: su inventario y sus capturas (a 1440, o a 390 en la pasada móvil) en lugar de las referencias de tono.
+        if (inv) {
+          await send('thinking', { text: `Leo la web de referencia: ${inv.sections.length} secciones y ${inv.assets.length} imágenes propias…\n` })
+          const shots = await referenceShots(inv, mobileOf ? 390 : 1440, safeUrl).catch((e) => { console.warn(`referencia: sin capturas (${(e as Error).message})`); return [] })
+          const parts = shots.flatMap((sh) => [{ type: 'text' as const, text: `Captura de la referencia${mobileOf ? ' a 390' : ''}: «${sh.label}»` }, { type: 'image_url' as const, image_url: { url: sh.url } }])
+          messages.push({ role: 'user', content: [...parts, { type: 'text', text: `${referenceBrief(inv)}\n\n${ask}` }] as never })
+        } else {
+          const refs = isNew ? await refParts(taste.kind, `${prompt} ${doc.name}`, tone) : []
+          const text = `${ask}${idBrief}${piezas ? `\n\n${PIEZAS}` : ''}`
+          const folderParts = await carpetaParts(abiertas)
+          messages.push({ role: 'user', content: refs.length || folderParts.length ? [...folderParts, ...refs, { type: 'text', text }] : text })
+        }
       }
       const res = await fetch(`${AI_URL}/chat/completions`, {
         method: 'POST',
@@ -330,7 +419,8 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
         body: JSON.stringify({
           model: AI_MODEL,
           stream: true,
-          max_tokens: 32000,
+          // Con una web de referencia (todo su contenido) o la pasada móvil, más sitio: el razonamiento se come buena parte.
+          max_tokens: inv || mobileOf ? 64000 : 32000,
           messages,
           ...(AI_EFFORT ? { reasoning_effort: AI_EFFORT } : {}),
         }),
@@ -345,7 +435,7 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
         await send('error', { message: msg })
         return
       }
-      await send('start', { model: AI_MODEL, estilo: estilo?.id ?? null, gusto: taste.kind, referencias: isNew ? pickRefs(taste.kind, `${prompt} ${doc.name}`).map((r) => r.file.split('/').pop()) : [] })
+      await send('start', { model: AI_MODEL, estilo: estilo?.id ?? null, gusto: taste.kind, modo, referencia: inv?.source, movil: movil && !continuar, referencias: isNew && !inv ? pickRefs(taste.kind, `${prompt} ${doc.name}`).map((r) => r.file.split('/').pop()) : [] })
       const decoder = new TextDecoder()
       let sse = ''
       let thinking = ''
@@ -367,6 +457,8 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
             // Por qué termina (si es «length», se ha quedado sin tokens a medias): al registro del servicio.
             const fin = j?.choices?.[0]?.finish_reason
             if (fin && fin !== 'stop') console.warn(`ia: termina por «${fin}»${j?.usage ? ` (${JSON.stringify(j.usage)})` : ''}`)
+            // Cortada por largo: la app pide una pasada que siga con lo que falte.
+            if (fin === 'length' && !review) later(() => send('cortado', {}))
             if (j?.error) later(() => send('error', { message: String(j.error.message ?? 'Error de la IA') }))
           } catch {}
         }

@@ -14,6 +14,8 @@ export interface Step {
   error?: string
   /** Letra de la variante (A, B, C) en un turno de variantes. */
   agent?: string
+  /** Cambio propuesto (modo «Mejorar web»): aprobado o devuelto al texto original. */
+  decision?: 'ok' | 'original'
 }
 export interface Turn {
   id: string
@@ -29,6 +31,9 @@ export interface Turn {
   steps: Step[]
   /** Estilo de organización que aplicó el servidor. */
   estilo?: string
+  /** Modo del turno: desde cero (solo la idea) o mejorar una web que ya existe (con su referencia). */
+  modo?: 'desde_cero' | 'mejorar_web'
+  referencia?: string
   /** Turno de variantes: frame original y nombres de las tres direcciones de arte. */
   variantsOf?: string
   directions?: string[]
@@ -67,6 +72,9 @@ export interface State {
   turns: Turn[]
   aiBusy: boolean
   speed: Speed
+  /** Modo elegido junto al encargo (auto: con referencia, mejorar; sin ella, desde cero) y la referencia (ruta o URL). */
+  aiMode: 'auto' | 'desde_cero' | 'mejorar_web'
+  aiRef: string
   highlight: string | null
   /** Nodos que los agentes están tocando ahora. */
   agentTargets: string[]
@@ -115,6 +123,8 @@ let state: State = {
   rightTab: 'design',
   turns: [],
   aiBusy: false,
+  aiMode: 'auto',
+  aiRef: '',
   speed: (localStorage.getItem('trazo.speed') as Speed) || (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : '1'),
   highlight: null,
   agentTargets: [],

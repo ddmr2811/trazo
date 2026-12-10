@@ -29,7 +29,7 @@ shadow ({"x":0,"y":8,"blur":24,"color":"#00000026"} o null), hidden, clip (frame
 text, fontSize, fontWeight (100–900), fontFamily ("Funnel Display" | "Bricolage Grotesque" | "Familjen Grotesk" | "Schibsted Grotesk" | "Host Grotesk" | "Instrument Sans" | "Geist" | "Geist Mono" | "Literata" | "Newsreader" | "Hanken Grotesk" | "Doto Trazo"; estas dos últimas solo en lo de Dani o si el usuario las pide), align ("left" | "center" | "right"), lineHeight (multiplicador, p. ej. 1.2), letterSpacing (px),
 src (imagen: "foto:<palabras clave>" o https://...), rawImage (true: esa imagen no lleva el tratamiento de la marca; solo para capturas de interfaz),
 path (type "path" dibujado a mano: "d" de SVG en coordenadas de "vb", p. ej. {"path":"M50 6C74 6 94 26 94 50S74 94 50 94 6 74 6 50 26 6 50 6Z","vb":[100,100],"fill":"#141414","strokeWidth":0}; se estira a w × h; para símbolos de marca),
-layout (solo frames; auto layout como flex: {"dir":"row"|"column","gap":16,"pad":[arriba,derecha,abajo,izquierda],"align":"start"|"center"|"end"|"stretch","justify":"start"|"center"|"end"|"between"}; null lo quita),
+layout (solo frames; auto layout como flex: {"dir":"row"|"column","gap":16,"pad":[arriba,derecha,abajo,izquierda],"align":"start"|"center"|"end"|"stretch","justify":"start"|"center"|"end"|"between","wrap":true para que una fila pase a la línea siguiente si no cabe}; null lo quita),
 sizeW, sizeH ("fixed" | "hug" ajusta al contenido | "fill" rellena el padre con auto layout),
 rotation (grados), flipX, flipY,
 web (solo para la web exportada: {"link":"#id-de-un-tramo" o "https://…"} en un texto enlazado, {"status":"#color"} en una etiqueta de estado, {"theme":true} en el botón de tema, {"mode":"dark"} en lo que solo se ve en un modo),
@@ -48,7 +48,7 @@ Si piden varias páginas de una web (inicio, servicios, contacto…), crea cada 
 ## Componentes y variables
 - Si un elemento se repite (botón, tarjeta, plan, elemento de lista, enlace de navegación), el primero es el componente principal ("main": true, con todo su contenido dentro) y los demás son instancias. Una instancia no lleva hijos: Trazo copia el contenido del principal. Lo que cambia en cada una va en "overrides", por id del nodo en el principal:
 {"op":"create","id":"plan-pro","type":"frame","parent":"planes","props":{"instanceOf":"plan-basico","overrides":{"plan-basico-nombre":{"text":"Pro"},"plan-basico-precio":{"text":"79 €"}}},"label":"Plan Pro"}
-  Lo que cambia en la propia instancia (su fondo, su borde) va en "overrides": {"$self": {"fill": "#0E7C7B"}}. Un icono distinto en cada instancia: {"overrides": {"<id del icono en el principal>": {"icon": "map-pin"}}}.
+  Lo que cambia en la propia instancia (su fondo, su borde) va en "overrides": {"$self": {"fill": "#0E7C7B"}}. Para atar a una variable un hijo de la instancia: {"overrides": {"<id en el principal>": {"bind": {"fill": "texto-3"}}}}. Un icono distinto en cada instancia: {"overrides": {"<id del icono en el principal>": {"icon": "map-pin"}}}.
   Para cambiar después un texto de una instancia: {"op":"update","id":"plan-pro","props":{"overrides":{"plan-basico-precio":{"text":"89 €"}}}}. Un cambio en el principal llega a todas sus instancias.
 - Si una parte del principal debe tener contenido distinto en cada instancia (el cuerpo de una tarjeta), márcala con "slot": true; en la instancia ese hueco tiene el id "<id de la instancia>-<id del slot>" y puedes crear hijos dentro.
 - Variantes de un componente: un frame con "set": true cuyos hijos son principales con "variantProps" ({"Tipo":"Primario"} / {"Tipo":"Secundario"}).
@@ -96,7 +96,7 @@ export function describeDoc(doc: Doc, selection: string[]): string {
     if (n.shadow) o.shadow = n.shadow
     if (n.type === 'text') Object.assign(o, { text: n.text, fontSize: n.fontSize, fontWeight: n.fontWeight, fontFamily: n.fontFamily, align: n.align })
     if (n.type === 'image') o.src = n.src.startsWith('data:') ? '(imagen pegada)' : n.src
-    for (const k of ['layout', 'sizeW', 'sizeH', 'rotation', 'flipX', 'flipY', 'fills', 'group', 'main', 'set', 'variantProps', 'instanceOf', 'overrides', 'slot', 'bind', 'themeMode', 'ref'] as const) if (n[k] && n[k] !== 'fixed') o[k] = n[k]
+    for (const k of ['layout', 'sizeW', 'sizeH', 'rotation', 'flipX', 'flipY', 'fills', 'group', 'main', 'set', 'variantProps', 'instanceOf', 'overrides', 'slot', 'bind', 'themeMode', 'ref', 'web'] as const) if (n[k] && n[k] !== 'fixed') o[k] = n[k]
     lines.push('  '.repeat(depth) + JSON.stringify(o))
     n.children.forEach((c) => walk(c, depth + 1))
   }

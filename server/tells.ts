@@ -6,6 +6,8 @@ import type { Doc, Paint, TNode } from '../shared/ops.ts'
 import { resolveVars } from '../src/components.ts'
 import { mixOklab } from '../shared/color.ts'
 import { sinApertura } from './ortografia.ts'
+import { pageToggle, panelOff } from '../src/paint.ts'
+import type { RefAllow } from './ref-web.ts'
 
 export interface Tell { rule: string; id: string; what: string }
 
@@ -55,17 +57,24 @@ export const APPLE = /\bestilo apple\b|\basagi\b/i
 const BADGES = /^(nuevo|nueva|new|popular|pro|beta|ia|ai|top|destacad[oa]|m[aá]s (elegid[oa]|vendid[oa]|popular)|recomendad[oa]|oferta|hot|novedad)$/i
 const GLYPH = /^[\s]*[▸▾▹►▶→←↗✦✧✱✳★☆✓✔✗◆◇■□●○•·—–\-]\s|[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u
 
-/** Fallos del documento (de la página activa). `prompt` sirve para no contar como inventadas las cifras que da el encargo. */
-/** fondos: el turno recrea el fondo de una carpeta de referencia (server/carpetas.ts): sus degradados a lo ancho valen. */
-export function tells(doc: Doc, prompt = '', opts: { fondos?: boolean } = {}): Tell[] {
+/** Fallos del documento (de la página activa). `prompt` sirve para no contar como inventadas las cifras que da el encargo.
+ * fondos: el turno recrea el fondo de una carpeta de referencia (server/carpetas.ts): sus degradados a lo ancho valen.
+ * allow: en «Mejorar web», lo que ya trae la web de referencia (sus textos, cifras y píldoras son del cliente). */
+export function tells(doc: Doc, prompt = '', opts: { fondos?: boolean; allow?: RefAllow } = {}): Tell[] {
+  const { allow } = opts
   const out: Tell[] = []
   const apple = doc.style === 'apple' || (!doc.style && APPLE.test(prompt))
-  const add = (rule: string, n: TNode, what = n.name) => out.push({ rule, id: n.id, what: what.slice(0, 80) })
+  const FROM_REF = new Set(['eyebrow', 'numeracion', 'subtitulos', 'estado', 'staccato', 'insignia', 'glifo', 'cifra'])
+  const add = (rule: string, n: TNode, what = n.name) => {
+    if (allow && FROM_REF.has(rule) && n.type === 'text' && (allow.has(n.text) || (rule === 'cifra' && allow.numbers.has((what.match(/\d+([.,]\d+)?/)?.[0] ?? '').replace(/\./g, '').replace(',', '.'))))) return
+    if (allow?.pills && rule === 'pastilla') return
+    out.push({ rule, id: n.id, what: what.slice(0, 80) })
+  }
   const seen = new Set<string>()
   const all: TNode[] = []
   const walk = (id: string) => {
     const n = doc.nodes[id]
-    if (!n || n.hidden || seen.has(id)) return
+    if (!n || n.hidden || seen.has(id) || panelOff(doc, n)) return
     seen.add(id)
     all.push(n)
     n.children.forEach(walk)
@@ -172,7 +181,7 @@ const onto = (a: RGBA, b: RGBA): RGBA => {
 export const stopsOf = (p: Paint) => (p.stops?.length ? p.stops.map((x) => ({ c: toRgba(x.color), at: x.at / 100 })) : [{ c: toRgba(p.from), at: 0 }, { c: toRgba(p.to ?? p.from), at: 1 }])
 const paintsIn = (f: Paint[] | undefined, m: string) => (f ?? []).filter((p) => !p.mode || p.mode === m)
 /** El modo en el que se ve un nodo: el de su frame con themeMode o el que se mide. */
-const modeIn = (d: Doc, n: TNode, m: string) => { for (let x: TNode | undefined = n; x; x = x.parent ? d.nodes[x.parent] : undefined) if (x.themeMode) return x.themeMode; return m }
+const modeIn = (d: Doc, n: TNode, m: string) => { for (let x: TNode | undefined = n; x; x = x.parent ? d.nodes[x.parent] : undefined) if (x.themeMode && !(x.parent === null && pageToggle(d, x))) return x.themeMode; return m }
 /** El color de una capa en un punto de su caja (como lo pinta CSS: premultiplicado). */
 function layerAt(p: Paint, x: number, y: number, w: number, h: number): RGBA | null {
   if (p.type === 'grain') return null
@@ -262,6 +271,10 @@ function geometry(doc: Doc, all: TNode[], pos: (n: TNode) => { x: number; y: num
   // Una foto que asoma por un lado de la página (el cruasán de la panadería): a sangre vale, a medias no.
   for (const n of all) {
     if (n.type !== 'image' || !n.parent) continue
+    // En el carril de un carrusel (scrollX), asomar por el lado es a propósito.
+    let inLane = false
+    for (let p: TNode | undefined = doc.nodes[n.parent]; p; p = p.parent ? doc.nodes[p.parent] : undefined) if (p.web?.scrollX) { inLane = true; break }
+    if (inLane) continue
     const f = doc.nodes[top(n)]
     const b = box(n), fb = box(f)
     const left = b.x < fb.x - 4, right = b.x + b.w > fb.x + fb.w + 4
@@ -329,6 +342,8 @@ function geometry(doc: Doc, all: TNode[], pos: (n: TNode) => { x: number; y: num
     if (n.type !== 'text' && !(n.type === 'frame' && n.children.some((c) => doc.nodes[c]?.type === 'text'))) continue
     const b = box(n)
     for (let p = n.parent ? doc.nodes[n.parent] : undefined; p; p = p.parent ? doc.nodes[p.parent] : undefined) {
+      // Las tarjetas de un carrusel (scrollX) asoman a propósito: se ven al desplazar.
+      if (p.web?.scrollX) break
       if (!p.clip && p.parent) continue
       const pb = box(p)
       if (b.x < pb.x - 4 || b.y < pb.y - 4 || b.x + b.w > pb.x + pb.w + 4 || b.y + b.h > pb.y + pb.h + 4) { add('cortado', n, n.type === 'text' ? n.text.slice(0, 40) : n.name); break }

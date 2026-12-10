@@ -4,9 +4,10 @@ import { docSchema } from '../shared/ops.ts'
 import { getState, restore, setState } from './store.ts'
 import { normalizeDoc, topFrame, type Doc, type TNode } from './doc.ts'
 import { bakeTreated } from './treat.ts'
-import { GF_WGHT, paintsIn } from './paint.ts'
+import { GF_WGHT, pageToggle, paintsIn } from './paint.ts'
 import { controlCss, glassRules } from './glass.ts'
 import { MOTION_CSS, MOTION_JS, motionMarks, splitWords } from '../shared/motion.ts'
+import { sinTilde } from '../shared/nombre.ts'
 import { FONT_CSS, LOCAL_FONTS, dotsCss, fontFace, nodeTransform, paintCss, shadowCss } from './canvas/NodeView.tsx'
 
 /** Flecha ↗ de los enlaces de fuera, como máscara (toma el color del texto). */
@@ -94,20 +95,29 @@ for (const a of links) { const t = document.getElementById(a.getAttribute('href'
 
 /** Las fuentes propias van en el HTML: incrustadas (`embedded`, data: URL) o enlazadas a este servidor. */
 export function frameToHtml(doc: Doc, id: string, embedded: Record<string, string> = {}): string {
-  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+  // Todo lo que sale en la web pasa por aquí: el nombre de Dani, sin tilde (regla fija), aunque el documento lo traiga.
+  const esc = (s: string) => sinTilde(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
   const cls = (n: TNode) => `n-${n.id}`
   const css: string[] = []
   // Destinos de los enlaces del índice y alto de lo que se queda pegado arriba (para que el capítulo no quede debajo).
-  const inFrame = (x: TNode | undefined): boolean => !!x && (x.id === id || inFrame(x.parent ? doc.nodes[x.parent] : undefined))
+  // Versión móvil: otro frame de la página con web.mobile; la web exportada enseña uno u otro según el ancho.
+  const mob = doc.root.map((r) => doc.nodes[r]).find((x) => x && x.id !== id && x.type === 'frame' && x.web?.mobile && !doc.nodes[id]?.web?.mobile)?.id
+  const inFrame = (x: TNode | undefined): boolean => !!x && (x.id === id || x.id === mob || inFrame(x.parent ? doc.nodes[x.parent] : undefined))
   const nodesIn = Object.values(doc.nodes).filter((x) => inFrame(x))
   const targets = new Set(nodesIn.flatMap((x) => (x.web?.link?.startsWith('#') ? [x.web.link.slice(1)] : [])))
   const stickyH = Math.max(0, ...nodesIn.filter((x) => x.web?.sticky).map((x) => x.h))
   // Movimiento (shared/motion.ts): marcas de la entrada, los muelles y los gestos de la marca.
   const marks = motionMarks(doc, id)
+  if (mob) for (const [k, v] of motionMarks(doc, mob)) marks.set(k, v)
+  // Pestañas: la activa de cada grupo (la marcada con on, o la primera) y cómo se ve una activa y una que no lo es.
+  const tabs = nodesIn.filter((x) => x.web?.tab)
+  const onTab = (g: string) => tabs.find((t) => t.web!.tab!.group === g && t.web!.tab!.on)?.web!.tab!.i ?? 0
   // Tema claro y oscuro: los colores atados a variables son var(--v-…) con un valor por modo, los rellenos de cada
   // modo van en [data-theme="…"] y un frame con web.theme es el botón que los alterna (y recuerda la elección).
   const modes = doc.modes ?? ['light', 'dark']
-  const def = doc.mode ?? modes[0]
+  // Con botón de tema, el themeMode de la página es el tema de inicio (no se fija en el frame: el botón no podría cambiarlo).
+  const startMode = doc.nodes[id]?.themeMode && pageToggle(doc, doc.nodes[id]) ? doc.nodes[id].themeMode : undefined
+  const def = startMode ?? doc.mode ?? modes[0]
   const colorVars = new Map((doc.variables ?? []).filter((v) => v.type === 'color').map((v) => [v.id, v]))
   const col = (n: TNode, k: 'fill' | 'stroke') => { const v = n.bind?.[k]; return v && colorVars.has(v) ? `var(--v-${v})` : n[k] }
   const toggles = nodesIn.some((x) => x.web?.theme)
@@ -167,10 +177,14 @@ export function frameToHtml(doc: Doc, id: string, embedded: Record<string, strin
     }
     // Texto, email, teléfono o área: el control llena la caja con la letra y el sitio del texto de ejemplo.
     const ph = txt
-    const style = ph ? `font-family:${FONT_CSS[ph.fontFamily]};font-size:${ph.fontSize}px;font-weight:${ph.fontWeight};color:${ph.fill === '#A6AAB5' || ph.opacity < 1 ? '#F2F3F5' : ph.fill};padding:${f.type === 'textarea' ? `${ph.y}px ${Math.max(8, n.w - ph.x - ph.w)}px 0 ${ph.x}px` : `0 ${Math.max(8, n.w - ph.x - ph.w)}px 0 ${ph.x}px`}` : 'padding:0 12px'
+    const style = ph ? `font-family:${FONT_CSS[ph.fontFamily]};font-size:${ph.fontSize}px;font-weight:${ph.fontWeight};color:${ph.bind?.fill && colorVars.has(ph.bind.fill) ? col(ph, 'fill') : ph.fill === '#A6AAB5' || ph.opacity < 1 ? '#F2F3F5' : ph.fill};padding:${f.type === 'textarea' ? `${ph.y}px ${Math.max(8, n.w - ph.x - ph.w)}px 0 ${ph.x}px` : `0 ${Math.max(8, n.w - ph.x - ph.w)}px 0 ${ph.x}px`}` : 'padding:0 12px'
     const attrs = `class="fld" name="${esc(f.name ?? 'campo')}"${req}${f.autocomplete ? ` autocomplete="${esc(f.autocomplete)}"` : ''} aria-label="${esc(labelOf(n))}"${ph ? ` placeholder="${esc(ph.text)}"` : ''}`
-    const ctl = f.type === 'textarea' ? `<textarea ${attrs}></textarea>` : `<input type="${f.type}" ${attrs}>`
-    return { html: ctl, placeholder: ph, css: [`.${c} .fld{${style}}`, `.${c} .fld::placeholder{color:${ph?.fill ?? '#A6AAB5'};opacity:1}`, `.${c}:has(.fld:focus-visible){outline:2px solid currentColor;outline-offset:2px}`] }
+    // Desplegable: sus opciones (la primera, la de «elige», sin valor); se ve como el texto de ejemplo dibujado.
+    const opts = f.options?.length ? f.options : ph ? [ph.text] : ['Elige una opción']
+    const ctl = f.type === 'textarea' ? `<textarea ${attrs}></textarea>`
+      : f.type === 'select' ? `<select ${attrs.replace(/ placeholder="[^"]*"/, '')}>${opts.map((o, i) => `<option value="${i ? esc(o) : ''}">${esc(o)}</option>`).join('')}</select>`
+      : `<input type="${f.type}" ${attrs}>`
+    return { html: ctl, placeholder: ph, css: [`.${c} .fld{${style}}`, `.${c} .fld::placeholder{color:${ph ? col(ph, 'fill') : '#A6AAB5'};opacity:1}`, `.${c}:has(.fld:focus-visible){outline:2px solid currentColor;outline-offset:2px}`] }
   }
   const html = (nid: string, top: boolean, depth: number): string => {
     const n = doc.nodes[nid]
@@ -233,18 +247,33 @@ export function frameToHtml(doc: Doc, id: string, embedded: Record<string, strin
     if (n.type === 'image') return `${pad}<img class="${cls(n)}"${mattr(nid).replace(/ style="([^"]*)"/, '')} src="${esc(n.src)}" alt="${esc(n.name)}" style="object-fit:cover${/ style="([^"]*)"/.exec(mattr(nid))?.[1] ? ';' + / style="([^"]*)"/.exec(mattr(nid))![1] : ''}">\n`
     // Campos reales (web.input): el control va encima de lo dibujado; el texto de ejemplo pasa a ser su placeholder.
     const field = fieldOf(n)
-    // Botón de tema (web.theme): un botón real encima de lo dibujado.
-    const themeBtn = n.web?.theme ? `${pad}  <button class="hit" type="button" data-theme-toggle aria-label="Cambiar entre modo claro y oscuro"></button>\n` : ''
+    // Botón de tema (web.theme), pestaña (web.tab) o flecha de un carrusel (web.scroll): un botón real encima de lo dibujado.
+    const tab = n.web?.tab
+    const label = kids(n).find((k) => k.type === 'text')?.text ?? n.name
+    const themeBtn = n.web?.theme ? `${pad}  <button class="hit" type="button" data-theme-toggle aria-label="Cambiar entre modo claro y oscuro"></button>\n`
+      : tab ? `${pad}  <button class="hit" type="button" role="tab" data-tab="${esc(tab.group)}" data-i="${tab.i}" aria-selected="${tab.i === onTab(tab.group)}" aria-label="${esc(label)}"></button>\n`
+      : n.web?.scroll ? `${pad}  <button class="hit" type="button" data-scroll="${esc(n.web.scroll.target)}" data-dir="${n.web.scroll.dir}" aria-label="${n.web.scroll.dir < 0 ? 'Anterior' : 'Siguiente'}"></button>\n` : ''
+    if (tab) {
+      // La activa con su fondo y su texto; las demás como la que no lo es (las dos, dibujadas por la IA).
+      const on = tabs.find((t) => t.web!.tab!.group === tab.group && t.web!.tab!.i === onTab(tab.group)), off = tabs.find((t) => t.web!.tab!.group === tab.group && t.web!.tab!.i !== onTab(tab.group))
+      const txt = (t?: TNode) => (t ? kids(t).find((k) => k.type === 'text') : undefined)
+      for (const [st, ref] of [['true', on], ['false', off]] as const) if (ref) css.push(`.${cls(n)}:has(>.hit[aria-selected="${st}"]){background:${ref.fill === 'transparent' ? 'transparent' : col(ref, 'fill')} !important}${txt(ref) ? `.${cls(n)}:has(>.hit[aria-selected="${st}"]) > p{color:${col(txt(ref)!, 'fill')} !important}` : ''}`)
+    }
     const inner = n.children.filter((c) => c !== field?.placeholder?.id).map((c) => html(c, false, depth + 1)).join('') + (field?.html ? `${pad}  ${field.html}\n` : '') + themeBtn
     if (field) css.push(...field.css)
-    const attrs = [targets.has(n.id) && `id="${esc(n.id)}"`, n.themeMode && `data-theme="${esc(n.themeMode)}"`, n.dish && `data-n="${n.dish.n}" data-price="${n.dish.price ?? ''}"${n.dish.price2 != null ? ` data-price2="${n.dish.price2}"` : ''}`].filter(Boolean).join(' ')
+    const attrs = [targets.has(n.id) && `id="${esc(n.id)}"`, n.themeMode && !(n.parent === null && pageToggle(doc, n)) && `data-theme="${esc(n.themeMode)}"`, n.web?.panel && `role="tabpanel" data-panel="${esc(n.web.panel.group)}" data-i="${n.web.panel.i}"${n.web.panel.i === onTab(n.web.panel.group) ? '' : ' hidden'}`, n.dish && `data-n="${n.dish.n}" data-price="${n.dish.price ?? ''}"${n.dish.price2 != null ? ` data-price2="${n.dish.price2}"` : ''}`].filter(Boolean).join(' ')
     // Un formulario es un <form> (validación del navegador) con su campo trampa «website» oculto.
     const tag = n.web?.form ? 'form' : 'div'
     const trap = n.web?.form ? `${pad}  <div class="trap" aria-hidden="true"><label>No rellenes este campo <input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>\n` : ''
     return `${pad}<${tag} class="${cls(n)}"${attrs ? ' ' + attrs : ''}${mattr(nid)} data-name="${esc(n.name)}"${tag === 'form' ? ' action="#" method="post"' : ''}>\n${inner}${trap}${pad}</${tag}>\n`
   }
-  const body = html(id, true, 0)
   const frame = doc.nodes[id]
+  const body = mob ? `<div class="v-desk">\n${html(id, true, 0)}</div>\n<div class="v-mob">\n${html(mob, true, 0)}</div>\n` : html(id, true, 0)
+  // Escritorio y móvil: por debajo de 760 px se ve el de 390 (sin desbordar); entre 760 y el ancho de escritorio, este a escala.
+  const respCss = mob ? `@media (max-width:760px){.v-desk{display:none}body{display:block}}@media (min-width:761px){.v-mob{display:none}}` : ''
+  const respJs = mob ? `<script>(()=>{const d=document.querySelector('.v-desk');const W=${Math.ceil(frame.w)};const fit=()=>{d.style.zoom=innerWidth>760&&innerWidth<W?String(innerWidth/W):''};addEventListener('resize',fit);fit()})()</script>\n` : ''
+  // Pestañas y carruseles: un panel cada vez; las flechas desplazan el carril.
+  const uiJs = tabs.length || nodesIn.some((x) => x.web?.scroll) ? `<script>(()=>{document.querySelectorAll('[data-tab]').forEach((b)=>b.addEventListener('click',()=>{const g=b.dataset.tab,i=b.dataset.i;document.querySelectorAll('[data-tab="'+CSS.escape(g)+'"]').forEach((x)=>x.setAttribute('aria-selected',String(x.dataset.i===i)));document.querySelectorAll('[data-panel="'+CSS.escape(g)+'"]').forEach((p)=>{p.hidden=p.dataset.i!==i})}));document.querySelectorAll('[data-scroll]').forEach((b)=>b.addEventListener('click',()=>{const t=document.querySelector('.n-'+CSS.escape(b.dataset.scroll));if(t)t.scrollBy({left:Number(b.dataset.dir)*t.clientWidth*0.8,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}))})()</script>\n` : ''
   const fonts = new Set<string>()
   Object.values(doc.nodes).forEach((n) => n.type === 'text' && fonts.add(n.fontFamily))
   const gf = [...fonts].filter((f) => !LOCAL_FONTS[f]).map((f) => `family=${f.replace(/ /g, '+')}:wght@${GF_WGHT[f] ?? '300..800'}`).join('&')
@@ -257,7 +286,7 @@ export function frameToHtml(doc: Doc, id: string, embedded: Record<string, strin
 <head>
 <meta charset="utf-8">
 ${themeHead}
-<meta name="viewport" content="width=${Math.ceil(frame.w)}">
+<meta name="viewport" content="${mob ? 'width=device-width, initial-scale=1' : `width=${Math.ceil(frame.w)}`}">
 <title>${esc(frame.name)}</title>
 ${gf ? `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${gf}&display=swap">` : ''}
 <style>
@@ -266,6 +295,8 @@ ${faces.join('\n')}
 html{scroll-behavior:smooth}
 body{margin:0;display:flex;justify-content:center;background:#f4f4f5}
 a{color:inherit;text-decoration:none;display:block}
+[hidden]{display:none!important}
+${respCss}
 a[aria-current]{font-weight:600;background:color-mix(in oklab,currentColor 9%,transparent);border-radius:4px}
 a[aria-current]::after{content:"";position:absolute;left:2px;right:2px;bottom:-9px;height:2px;border-radius:2px;background:currentColor}
 .fld{position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;background:transparent;outline:none;resize:none;box-sizing:border-box}
@@ -278,7 +309,7 @@ ${css.join('\n').replace(/'(Geist|Newsreader|Geist Mono|Instrument Sans|Host Gro
 </style>
 </head>
 <body>
-${body}${themeJs}${targets.size ? NAV_SCRIPT : ''}${creditsHtml(nodesIn)}<script>${MOTION_JS}</script>
+${body}${themeJs}${respJs}${uiJs}${targets.size ? NAV_SCRIPT : ''}${creditsHtml(nodesIn)}<script>${MOTION_JS}</script>
 </body>
 </html>
 `

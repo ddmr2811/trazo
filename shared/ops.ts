@@ -61,6 +61,8 @@ export const layoutSchema = z.object({
   align: z.enum(['start', 'center', 'end', 'stretch']).default('start'),
   /** En el eje principal. */
   justify: z.enum(['start', 'center', 'end', 'between']).default('start'),
+  /** Fila que pasa a la línea siguiente cuando no cabe (enlaces de un pie en el móvil), con el mismo hueco entre líneas. */
+  wrap: z.boolean().optional(),
 })
 export type Layout = z.infer<typeof layoutSchema>
 const sizing = z.enum(['fixed', 'hug', 'fill'])
@@ -89,7 +91,9 @@ export const webSchema = z.object({
   form: z.boolean().optional(),
   /** Campo real en la web exportada sobre el frame dibujado: texto, email, teléfono, área, casilla, opción o enviar. */
   input: z.object({
-    type: z.enum(['text', 'email', 'tel', 'textarea', 'checkbox', 'radio', 'submit']),
+    type: z.enum(['text', 'email', 'tel', 'textarea', 'checkbox', 'radio', 'submit', 'select']),
+    /** Opciones de un desplegable (la primera, la de «elige»). */
+    options: z.array(z.string().max(80)).max(16).optional(),
     name: z.string().max(40).regex(/^[a-z][a-z0-9_-]*$/i).optional(),
     required: z.boolean().optional(),
     autocomplete: z.string().max(40).optional(),
@@ -107,6 +111,13 @@ export const webSchema = z.object({
   theme: z.boolean().optional(),
   /** Solo se ve en este modo (p. ej. la palabra «Claro» del botón de tema, que se lee en oscuro). */
   mode: z.string().max(30).optional(),
+  /** Este frame (390 de ancho) es la versión móvil de la web: la exportación lo enseña en pantallas estrechas. */
+  mobile: z.boolean().optional(),
+  /** Pestaña de un grupo: al pulsarla se ve su panel (web.panel con el mismo grupo e índice). on: la activa al empezar. */
+  tab: z.object({ group: z.string().max(30), i: z.number().int().min(0).max(11), on: z.boolean().optional() }).optional(),
+  panel: z.object({ group: z.string().max(30), i: z.number().int().min(0).max(11) }).optional(),
+  /** Botón que desplaza un carrusel (un frame con scrollX) a un lado. */
+  scroll: z.object({ target: z.string().max(48), dir: z.union([z.literal(-1), z.literal(1)]) }).optional(),
 })
 
 export const propsSchema = z
@@ -133,7 +144,7 @@ export const propsSchema = z
     letterSpacing: num(-20, 60),
     /** Foto que no lleva el tratamiento de la marca (una captura de interfaz, un retrato que no debe tocarse). */
     rawImage: z.boolean(),
-    src: z.string().max(4_000_000).regex(/^(https:\/\/|data:image\/|foto:|obra:|carpeta:|$)/, 'src: https://, data:image/, foto:, obra: o carpeta:'),
+    src: z.string().max(4_000_000).regex(/^(https:\/\/|data:image\/|foto:|obra:|carpeta:|ref:|$)/, 'src: https://, data:image/, foto:, obra:, carpeta: o ref:'),
     layout: layoutSchema.nullable(),
     /** Ancho y alto: fijo, ajustado al contenido (hug) o rellenar el padre con auto layout (fill). */
     sizeW: sizing,
@@ -182,6 +193,8 @@ const label = z.string().max(120).optional()
 
 export const opSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('note'), text: z.string().max(400) }),
+  /** Modo «Mejorar web»: un texto que cambia respecto a la referencia, para que el dueño lo apruebe o lo deje como estaba. */
+  z.object({ op: z.literal('cambio'), id: idSchema, antes: z.string().max(600), despues: z.string().max(600), motivo: z.string().max(200), label }),
   z.object({
     op: z.literal('create'),
     id: idSchema,
@@ -315,7 +328,11 @@ export interface WebHints {
   motion?: Gesture
   /** Formulario y campos reales en la web exportada. */
   form?: boolean
-  input?: { type: 'text' | 'email' | 'tel' | 'textarea' | 'checkbox' | 'radio' | 'submit'; name?: string; required?: boolean; autocomplete?: string }
+  input?: { type: 'text' | 'email' | 'tel' | 'textarea' | 'checkbox' | 'radio' | 'submit' | 'select'; name?: string; required?: boolean; autocomplete?: string; options?: string[] }
+  mobile?: boolean
+  tab?: { group: string; i: number; on?: boolean }
+  panel?: { group: string; i: number }
+  scroll?: { target: string; dir: -1 | 1 }
   /** Botón de tema (claro / oscuro) en la web exportada. */
   theme?: boolean
   /** Solo se ve en este modo. */
