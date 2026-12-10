@@ -30,6 +30,7 @@ import type { Doc, Op } from '../shared/ops.ts'
 import { ESTILOS, elegirEstilo } from './estilos/index.ts'
 import { COMPONENTS } from '../shared/components/index.ts'
 import { sinTilde } from '../shared/nombre.ts'
+import { chatear, completar, elegirModelo, errorDe, ErrorIA, leerProveedores, publico } from './proveedores.ts'
 import { REF_ROOT, RefError, assetDataUrl, assetFile, loadReference, referenceAllow, referenceBrief, referenceIn, referenceShots, type Inventory } from './ref-web.ts'
 
 const root = new URL('..', import.meta.url).pathname
@@ -37,9 +38,13 @@ if (existsSync(root + '.env')) process.loadEnvFile(root + '.env')
 
 const HOST = process.env.HOST ?? '127.0.0.1'
 const PORT = Number(process.env.PORT ?? 8810)
-const AI_URL = (process.env.CLIPROXY_URL ?? 'http://127.0.0.1:8317/v1').replace(/\/$/, '')
-const AI_KEY = process.env.CLIPROXY_API_KEY ?? ''
-const AI_MODEL = process.env.TRAZO_MODEL ?? 'claude-opus-5-5'
+// Proveedores de IA (server/proveedores.ts): Claude por defecto y Gemini si el .env lo trae. Los pasos internos (fotos,
+// direcciones, identidad, símbolos) siguen con el modelo de Claude por defecto.
+const PROVS = leerProveedores()
+const AI_URL = PROVS[0].url
+const AI_KEY = PROVS[0].key
+const AI_MODEL = PROVS[0].modelos[0]
+const AI_TIMEOUT = Number(process.env.TRAZO_AI_TIMEOUT_MS) || 60_000
 const AI_EFFORT = process.env.TRAZO_EFFORT ?? '' // vacío = normal; "high" como mucho
 if (AI_EFFORT && !['low', 'medium', 'high'].includes(AI_EFFORT)) throw new Error('TRAZO_EFFORT: solo low, medium o high')
 
@@ -62,6 +67,8 @@ const aiRequest = z.object({
   history: z.array(z.object({ prompt: z.string().max(4000), summary: z.string().max(2000) })).max(6).default([]),
   /** Carpetas de Dani elegidas en el selector, con su papel (el servidor lo rebaja a referencia si no hay licencia). */
   folders: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]{1,40}$/), role: z.enum(['referencia', 'materia_prima']) })).max(6).default([]),
+  /** Modelo de uno de los proveedores del .env (por defecto, el de Claude). */
+  model: z.string().max(80).optional(),
   /** Revisión tras generar: frames nuevos que capturar y corregir en una pasada. */
   review: z.object({ frames: z.array(z.string().max(48)).min(1).max(24) }).optional(),
   /** Una de las tres variantes de un frame (se piden en paralelo). */
@@ -130,7 +137,19 @@ app.route('/api/carpetas', CARPETAS.api)
 
 app.get('/api/estilos', (c) => c.json(ESTILOS.map((e) => ({ id: e.id, nombre: e.nombre }))))
 
-app.get('/api/health', (c) => c.json({ ok: true, model: AI_MODEL }))
+app.get('/api/health', (c) => c.json({ ok: true, model: AI_MODEL, proveedores: publico(PROVS) }))
+
+// Una respuesta de texto de cualquier modelo configurado (para probar cada proveedor y para lo que no es diseño).
+const chatRequest = z.object({
+  model: z.string().max(80).optional(),
+  messages: z.array(z.object({ role: z.enum(['system', 'user', 'assistant']), content: z.string().min(1).max(20000) })).min(1).max(20),
+})
+app.post('/api/chat', bodyLimit({ maxSize: 512 * 1024 }), async (c) => {
+  const parsed = chatRequest.safeParse(await c.req.json().catch(() => null))
+  if (!parsed.success) return c.json({ error: `Petición no válida (${parsed.error.issues[0]?.path.join('.')}: ${parsed.error.issues[0]?.message})` }, 400)
+  const r = await chatear(PROVS, parsed.data, AI_TIMEOUT)
+  return c.json(r.json, r.status as 200)
+})
 
 // Fotos usadas por cada turno de variantes, para que las tres no repitan foto (se olvidan a los 15 min).
 const runs = new Map<string, { used: Set<string>; t: number }>()
@@ -230,13 +249,15 @@ app.post('/api/direcciones', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c)
 const PIEZAS = `Son piezas sueltas, no una web: cada pieza es un frame de primer nivel al tamaño pedido (3:4 = 1080 × 1440, 4:5 = 1080 × 1350, 1:1 = 1080 × 1080, 16:9 = 1600 × 900), puestas en fila con 80 de separación (y = 0). Si no dicen cuántas, entre 3 y 4, cada una con un mensaje distinto y la misma familia visual. Letra grande para leerse en el móvil (titular de 88 a 120, nada por debajo de 28), márgenes de 80 y la marca en todas.`
 
 app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
-  if (!AI_KEY) return c.json({ error: 'Falta CLIPROXY_API_KEY en el .env del servidor' }, 500)
   const parsed = aiRequest.safeParse(await c.req.json().catch(() => null))
   if (!parsed.success) {
     const i = parsed.error.issues[0]
     return c.json({ error: `Petición no válida (${i?.path.join('.')}: ${i?.message})` }, 400)
   }
-  const { prompt, doc, selection, history, variant, review, folders, mode, reference, mobileOf, continuar } = parsed.data
+  const { prompt, doc, selection, history, variant, review, folders, mode, reference, mobileOf, continuar, model } = parsed.data
+  const ia = elegirModelo(PROVS, model)
+  if (!ia) return c.json({ error: `Modelo no configurado: ${model}` }, 400)
+  if (!ia.prov.key) return c.json({ error: `Falta la clave de ${ia.prov.nombre} en el .env del servidor` }, 500)
   if (variant && (doc.nodes[variant.frame]?.type !== 'frame' || !doc.nodes[variant.of])) return c.json({ error: 'Petición no válida (variant)' }, 400)
   if (mobileOf && doc.nodes[mobileOf]?.type !== 'frame') return c.json({ error: 'Petición no válida (mobileOf)' }, 400)
   // Modo: con una web de referencia (en la petición o en el texto), mejorarla; sin ella, desde cero.
@@ -360,7 +381,7 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
         let tone: ReturnType<typeof moodRefs> = []
         // Antes de diseñar, abre las carpetas pedidas: hoja de contacto, notas y papel (con su aviso de licencia) a la vista del turno.
         if (pedidas.length) {
-          await send('start', { model: AI_MODEL, estilo: estilo?.id ?? null, gusto: taste.kind, fase: 'carpetas' })
+          await send('start', { model: ia.model, estilo: estilo?.id ?? null, gusto: taste.kind, fase: 'carpetas' })
           abiertas = await CARPETAS.abrir(pedidas)
           for (const a of abiertas) {
             await send('carpeta', { id: a.id, nombre: a.nombre, papel: a.papel, licencia: a.licencia, aviso: a.aviso, archivos: a.lista.length, hoja: a.hoja ? `/api/carpetas/${a.id}/contacto.jpg` : null })
@@ -368,7 +389,7 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
           }
         }
         if (isNew && taste.kind !== 'app' && !piezas && modo === 'desde_cero') {
-          await send('start', { model: AI_MODEL, estilo: estilo?.id ?? null, gusto: taste.kind, fase: 'alma' })
+          await send('start', { model: ia.model, estilo: estilo?.id ?? null, gusto: taste.kind, fase: 'alma' })
           await send('thinking', { text: 'Busco la metáfora de la marca: tres del mundo real y me quedo con la que no valdría para cualquiera del sector…\n' })
           const t0 = Date.now()
           const id = await buildIdentity({ url: AI_URL, key: AI_KEY, model: AI_MODEL, effort: AI_EFFORT, prompt, kind: taste.kind, name: doc.name, signal: ctrl.signal })
@@ -412,30 +433,19 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
           messages.push({ role: 'user', content: refs.length || folderParts.length ? [...folderParts, ...refs, { type: 'text', text }] : text })
         }
       }
-      const res = await fetch(`${AI_URL}/chat/completions`, {
-        method: 'POST',
-        signal: ctrl.signal,
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${AI_KEY}` },
-        body: JSON.stringify({
-          model: AI_MODEL,
-          stream: true,
-          // Con una web de referencia (todo su contenido) o la pasada móvil, más sitio: el razonamiento se come buena parte.
-          max_tokens: inv || mobileOf ? 64000 : 32000,
-          messages,
-          ...(AI_EFFORT ? { reasoning_effort: AI_EFFORT } : {}),
-        }),
-      })
+      const res = await completar(ia.prov, {
+        model: ia.model,
+        stream: true,
+        // Con una web de referencia (todo su contenido) o la pasada móvil, más sitio: el razonamiento se come buena parte.
+        max_tokens: inv || mobileOf ? 64000 : 32000,
+        messages,
+        ...(AI_EFFORT ? { reasoning_effort: AI_EFFORT } : {}),
+      }, { signal: ctrl.signal, timeoutMs: AI_TIMEOUT })
       if (!res.ok || !res.body) {
-        const text = await res.text().catch(() => '')
-        let msg = `La IA respondió ${res.status}`
-        try {
-          const j = JSON.parse(text)
-          if (j?.error?.message) msg += `: ${j.error.message}`
-        } catch {}
-        await send('error', { message: msg })
+        await send('error', { message: await errorDe(ia.prov, res) })
         return
       }
-      await send('start', { model: AI_MODEL, estilo: estilo?.id ?? null, gusto: taste.kind, modo, referencia: inv?.source, movil: movil && !continuar, referencias: isNew && !inv ? pickRefs(taste.kind, `${prompt} ${doc.name}`).map((r) => r.file.split('/').pop()) : [] })
+      await send('start', { model: ia.model, proveedor: ia.prov.id, estilo: estilo?.id ?? null, gusto: taste.kind, modo, referencia: inv?.source, movil: movil && !continuar, referencias: isNew && !inv ? pickRefs(taste.kind, `${prompt} ${doc.name}`).map((r) => r.file.split('/').pop()) : [] })
       const decoder = new TextDecoder()
       let sse = ''
       let thinking = ''
@@ -473,7 +483,7 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
       await chain
       await send('done', {})
     } catch (e) {
-      if (!ctrl.signal.aborted) await send('error', { message: `No se pudo hablar con la IA: ${(e as Error).message}` })
+      if (!ctrl.signal.aborted) await send('error', { message: e instanceof ErrorIA ? e.message : `No se pudo hablar con la IA: ${(e as Error).message}` })
     }
   })
 })
@@ -591,5 +601,5 @@ app.use('/*', serveStatic({ root: root + 'dist' }))
 app.get('*', serveStatic({ path: root + 'dist/index.html' }))
 
 serve({ fetch: app.fetch, hostname: HOST, port: PORT }, (i) => {
-  console.log(`Trazo en http://${HOST}:${i.port} (modelo ${AI_MODEL}${AI_EFFORT ? `, esfuerzo ${AI_EFFORT}` : ''})`)
+  console.log(`Trazo en http://${HOST}:${i.port} (modelo ${AI_MODEL}${AI_EFFORT ? `, esfuerzo ${AI_EFFORT}` : ''}; ${PROVS.map((p) => `${p.nombre}: ${p.modelos.length} modelo${p.modelos.length === 1 ? '' : 's'}${p.proxy ? ' por proxy' : ''}`).join(', ')})`)
 })
