@@ -30,6 +30,7 @@ import type { Doc, Op } from '../shared/ops.ts'
 import { ESTILOS, elegirEstilo } from './estilos/index.ts'
 import { COMPONENTS } from '../shared/components/index.ts'
 import { sinTilde } from '../shared/nombre.ts'
+import { RESTA, SISTEMA_CERRADO, borraContenido, sobrantes, soloQuita } from './pasadas.ts'
 import { chatear, completar, elegirModelo, errorDe, ErrorIA, leerProveedores, publico } from './proveedores.ts'
 import { REF_ROOT, RefError, assetDataUrl, assetFile, loadReference, referenceAllow, referenceBrief, referenceIn, referenceShots, type Inventory } from './ref-web.ts'
 
@@ -69,6 +70,10 @@ const aiRequest = z.object({
   folders: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]{1,40}$/), role: z.enum(['referencia', 'materia_prima']) })).max(6).default([]),
   /** Modelo de uno de los proveedores del .env (por defecto, el de Claude). */
   model: z.string().max(80).optional(),
+  /** Sistema «cerrado» (solo lo que el documento ya tiene) o «libre» (como siempre). */
+  sistema: z.enum(['libre', 'cerrado']).default('libre'),
+  /** Pasada de resta: solo quitar sobrediseño. */
+  resta: z.boolean().optional(),
   /** Revisión tras generar: frames nuevos que capturar y corregir en una pasada. */
   review: z.object({ frames: z.array(z.string().max(48)).min(1).max(24) }).optional(),
   /** Una de las tres variantes de un frame (se piden en paralelo). */
@@ -254,7 +259,8 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
     const i = parsed.error.issues[0]
     return c.json({ error: `Petición no válida (${i?.path.join('.')}: ${i?.message})` }, 400)
   }
-  const { prompt, doc, selection, history, variant, review, folders, mode, reference, mobileOf, continuar, model } = parsed.data
+  const { prompt, doc, selection, history, variant, review, folders, mode, reference, mobileOf, continuar, model, sistema, resta } = parsed.data
+  if (resta && !doc.root.length) return c.json({ error: 'La pasada de resta necesita algo que quitar: el documento está vacío' }, 400)
   const ia = elegirModelo(PROVS, model)
   if (!ia) return c.json({ error: `Modelo no configurado: ${model}` }, 400)
   if (!ia.prov.key) return c.json({ error: `Falta la clave de ${ia.prov.nombre} en el .env del servidor` }, 500)
@@ -280,14 +286,14 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
   const piezas = /\btarjetas?\b|\bposts?\b|carrusel|\b\d\s*[x×:]\s*\d\b/i.test(prompt) && !/\bweb\b|landing|p[aá]gina/i.test(prompt)
   // Capa de gusto (skills de diseño destiladas y, en lo de Dani, el kit «dm») según el tipo de encargo.
   const taste = gusto(prompt, `${doc.name} ${variant?.tipo ?? ''}${conKit ? ' marca dm' : ''}`, { glass: estilo?.id === 'glass', apple: estilo?.id === 'apple', ref: !!inv, mobileOf: mobileOf ?? null })
-  const messages: { role: string; content: string | Awaited<ReturnType<typeof refParts>> }[] = [{ role: 'system', content: [SYSTEM_PROMPT, estilo?.reglas, taste.text].filter(Boolean).join('\n\n') }]
+  const messages: { role: string; content: string | Awaited<ReturnType<typeof refParts>> }[] = [{ role: 'system', content: [SYSTEM_PROMPT, estilo?.reglas, taste.text, sistema === 'cerrado' && SISTEMA_CERRADO(doc as never), resta && RESTA(doc as never, prompt)].filter(Boolean).join('\n\n') }]
   for (const h of history) {
     messages.push({ role: 'user', content: h.prompt }, { role: 'assistant', content: h.summary })
   }
   const brief = variant ? `\n\n${variantBrief(doc as never, variant)}` : ''
   const ask = `${describeDoc(doc as never, selection)}${brief}\n\nPetición: ${prompt}${movil ? '\n\nEn esta pasada, solo la web de escritorio (1440). La versión móvil (390) va después, en otra pasada: no la dibujes ahora.' : ''}${mobileOf ? `\n\nAhora la versión móvil (390) del frame «${mobileOf}».` : ''}${continuar ? '\n\nTu respuesta anterior se cortó por largo. Sigue en el mismo frame con lo que falte (mira el documento: lo que ya está no se repite ni se vuelve a crear), sección por sección y en orden, hasta el pie. Sin variables, páginas ni marca: ya existen.' : ''}`
   // Referencias de Dani como imágenes, solo al diseñar algo nuevo (no en retoques ni en las variantes, que ya llevan dirección).
-  const isNew = !variant && !review && !mobileOf && !continuar && (!doc.root.length || (/\b(dise[nñ]a|crea|haz|hazme|monta|rehaz|redise[nñ]a)/i.test(prompt) && /landing|portada|web|p[aá]gina|pantalla|home|app|panel|dashboard|onboarding|tienda/i.test(prompt)))
+  const isNew = !resta && !variant && !review && !mobileOf && !continuar && (!doc.root.length || (/\b(dise[nñ]a|crea|haz|hazme|monta|rehaz|redise[nñ]a)/i.test(prompt) && /landing|portada|web|p[aá]gina|pantalla|home|app|panel|dashboard|onboarding|tienda/i.test(prompt)))
   if (review) {
     // En la revisión, el kit «dm» vuelve a ir delante en lo personal: es contra lo que se mide.
     // Si el turno recreó el fondo de una carpeta de referencia, sus degradados a lo ancho no son un fallo que quitar.
@@ -320,6 +326,8 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
     const refKey = (t: string) => t.toLowerCase().replace(/[«»“”"']/g, '').replace(/martín/g, 'martin').replace(/\s+/g, ' ').trim()
     const refKeys = inv ? new Map(inv.texts.map((t) => [refKey(t), t])) : null
     const said = new Set<string>()
+    // Pasada de resta: lo que el comprobador marca como sobrante (y lo de dentro) se puede borrar; el resto del contenido, no.
+    const marcados = new Set(resta ? sobrantes(doc as never, prompt).map((t) => t.id) : [])
     const parser = new OpLineParser((r) => {
       if (r.ok && r.op.op === 'component') {
         const comp = COMPONENTS[r.op.component]
@@ -330,6 +338,10 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
           return
         }
       }
+      // Pasada de resta: lo que crea algo no pasa.
+      if (r.ok && resta && !soloQuita(r.op)) { later(() => send('invalid', { error: 'en una pasada de resta solo se quita: no se crea nada', line: r.line.slice(0, 300) })); return }
+      const lleva = r.ok && resta ? borraContenido(doc as never, r.op, marcados) : null
+      if (lleva) { later(() => send('invalid', { error: `la pasada de resta no borra contenido («${lleva.slice(0, 60)}»)`, line: r.line.slice(0, 300) })); return }
       if (r.ok) {
         // Fuera del estilo Glass el cristal sigue prohibido: la marca web.glass no pasa.
         if ((r.op.op === 'create' || r.op.op === 'update') && r.op.props.web?.glass && estilo?.id !== 'glass') { const { glass: _g, ...web } = r.op.props.web; r.op.props = { ...r.op.props, web } }
@@ -445,7 +457,7 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
         await send('error', { message: await errorDe(ia.prov, res) })
         return
       }
-      await send('start', { model: ia.model, proveedor: ia.prov.id, estilo: estilo?.id ?? null, gusto: taste.kind, modo, referencia: inv?.source, movil: movil && !continuar, referencias: isNew && !inv ? pickRefs(taste.kind, `${prompt} ${doc.name}`).map((r) => r.file.split('/').pop()) : [] })
+      await send('start', { model: ia.model, proveedor: ia.prov.id, sistema, resta: !!resta, estilo: estilo?.id ?? null, gusto: taste.kind, modo, referencia: inv?.source, movil: movil && !continuar, referencias: isNew && !inv ? pickRefs(taste.kind, `${prompt} ${doc.name}`).map((r) => r.file.split('/').pop()) : [] })
       const decoder = new TextDecoder()
       let sse = ''
       let thinking = ''

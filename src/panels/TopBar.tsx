@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Play, MousePointer2, Frame, Square, Circle, Type, ImagePlus, Hand, PenTool, Shapes, Undo2, Redo2, FolderOpen, Save, Download, X, FileInput, Share2, Presentation, Copy } from 'lucide-react'
+import { Play, MousePointer2, Frame, Square, Circle, Type, ImagePlus, Hand, PenTool, Shapes, Undo2, Redo2, FolderOpen, Save, Download, X, FileInput, Share2, Presentation, Copy, Cpu, Eraser } from 'lucide-react'
 import { EMBEDDED, VIEWER, commit, getState, redo, setState, undo, useStore, type Tool } from '../store.ts'
 import { exportPdf, present, shareLink } from '../share.ts'
 import { embedClose, embedSave } from '../embed.ts'
 import { exportHtml, exportPng, openDoc, previewWeb, saveDoc } from '../io.ts'
 import { addImage, zoomBy, zoomToFit } from '../keys.ts'
 import { exportReactZip, importFile, importWebUrl } from '../importers.ts'
+import { runAI } from '../agent/runner.ts'
 
 const TOOLS: { id: Tool; icon: typeof Frame; label: string; key: string }[] = [
   { id: 'select', icon: MousePointer2, label: 'Mover', key: 'V' },
@@ -23,7 +24,8 @@ export function TopBar() {
   const z = useStore((s) => s.camera.z)
   const canUndo = useStore((s) => s.past.length > 0 && !s.aiBusy)
   const canRedo = useStore((s) => s.future.length > 0 && !s.aiBusy)
-  const [menu, setMenu] = useState<null | 'zoom' | 'export' | 'image' | 'import' | 'share'>(null)
+  const readOnly = useStore((s) => s.embed.readOnly)
+  const [menu, setMenu] = useState<null | 'zoom' | 'export' | 'image' | 'import' | 'share' | 'model'>(null)
 
   return (
     <header className="topbar">
@@ -59,6 +61,7 @@ export function TopBar() {
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />}
 
       <div className="actions">
+        {!VIEWER && !readOnly && <ModelBar open={menu === 'model'} onToggle={() => setMenu(menu === 'model' ? null : 'model')} onClose={() => setMenu(null)} />}
         <button className="tool" title="Presentar (diapositivas)  Ctrl+Alt+Intro" aria-label="Presentar" onClick={() => present(0)}><Presentation size={18} strokeWidth={1.75} /></button>
         <button className="tool" title="Ver en movimiento (la web exportada, con su entrada, sus muelles y sus gestos)" aria-label="Ver en movimiento" onClick={() => previewWeb()}><Play size={18} strokeWidth={1.75} /></button>
         {!VIEWER && !EMBEDDED && (
@@ -111,6 +114,62 @@ export function TopBar() {
         {VIEWER && <ZoomOnly />}
       </div>
     </header>
+  )
+}
+
+type ProvPublico = { id: string; nombre: string; modelos: string[] }
+const proveedores: Promise<ProvPublico[]> = fetch('/api/health').then((r) => r.json()).then((j) => j.proveedores ?? []).catch(() => [])
+
+const SISTEMAS = [
+  { id: 'libre', nombre: 'Libre', ayuda: 'Puede proponer colores, letras y piezas nuevas' },
+  { id: 'cerrado', nombre: 'Sistema cerrado', ayuda: 'Solo con las variables, letras, colores y radios que ya tiene el documento' },
+] as const
+
+/** Modelo de la IA (los que trae el .env del servidor), sistema cerrado o libre y la pasada de resta. */
+function ModelBar({ open, onToggle, onClose }: { open: boolean; onToggle: () => void; onClose: () => void }) {
+  const model = useStore((s) => s.aiModel)
+  const sistema = useStore((s) => s.aiSistema)
+  const busy = useStore((s) => s.aiBusy)
+  const empty = useStore((s) => !s.doc.root.length)
+  const [provs, setProvs] = useState<ProvPublico[]>([])
+  useEffect(() => { proveedores.then(setProvs) }, [])
+  const todos = provs.flatMap((p) => p.modelos)
+  // Un modelo guardado que ya no está en el servidor vuelve al de por defecto.
+  const cur = model && todos.includes(model) ? model : todos[0] ?? ''
+  const elegir = (m: string) => { localStorage.setItem('trazo.modelo', m); setState({ aiModel: m }) }
+  const sis = (x: 'libre' | 'cerrado') => { localStorage.setItem('trazo.sistema', x); setState({ aiSistema: x }) }
+  return (
+    <>
+      <div className="pop-wrap">
+        <button className={`model-btn${sistema === 'cerrado' ? ' on' : ''}`} onClick={onToggle} aria-haspopup="dialog" aria-expanded={open} aria-label={`Modelo ${cur || 'por defecto'}, ${sistema === 'cerrado' ? 'sistema cerrado' : 'libre'}`} title="Modelo de la IA y sistema de diseño">
+          <Cpu size={16} strokeWidth={1.75} /><span className="model-name">{cur || 'IA'}</span><span className="model-sys">{sistema === 'cerrado' ? 'Cerrado' : 'Libre'}</span>
+        </button>
+        {open && (
+          <Popover onClose={onClose} right>
+            <div className="model-pop" role="dialog" aria-label="Modelo y sistema">
+              {provs.map((p) => (
+                <div key={p.id} role="radiogroup" aria-label={p.nombre}>
+                  <p className="pop-head">{p.nombre}</p>
+                  {p.modelos.map((m) => <button key={m} role="radio" aria-checked={m === cur} className={`menu-item${m === cur ? ' on' : ''}`} onClick={() => elegir(m)}>{m}</button>)}
+                </div>
+              ))}
+              {!provs.length && <p className="pop-head">Sin proveedores: mira el .env del servidor</p>}
+              <div role="radiogroup" aria-label="Sistema de diseño">
+                <p className="pop-head">Sistema de diseño</p>
+                {SISTEMAS.map((x) => (
+                  <button key={x.id} role="radio" aria-checked={x.id === sistema} className={`menu-item${x.id === sistema ? ' on' : ''}`} onClick={() => sis(x.id)}>
+                    <span>{x.nombre}<small>{x.ayuda}</small></span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </Popover>
+        )}
+      </div>
+      <button className="tool" title="Pasada de resta: quita sobrediseño (cristal, sombras, adornos, cajas de más) sin añadir nada" aria-label="Pasada de resta" disabled={busy || empty}
+        onClick={() => runAI('Pasada de resta: quita lo que sobra', { resta: true })}><Eraser size={18} strokeWidth={1.75} /></button>
+      <span className="sep" />
+    </>
   )
 }
 

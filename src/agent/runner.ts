@@ -73,7 +73,11 @@ export function labelOf(op: Op) {
 
 // ───────────────────────── Turno de IA ─────────────────────────
 
-export async function runAI(prompt: string) {
+/** Modelo y sistema de la barra superior: van en todas las peticiones a la IA. */
+const aiBody = () => { const s = getState(); return { ...(s.aiModel && { model: s.aiModel }), sistema: s.aiSistema } }
+
+/** Un turno de IA. Con resta, la «pasada de resta»: solo quita sobrediseño (sin modo ni referencia). */
+export async function runAI(prompt: string, opts: { resta?: boolean } = {}) {
   const s = getState()
   if (s.aiBusy || s.embed.readOnly || !prompt.trim()) return
   const t = startTurn(prompt.trim())
@@ -85,7 +89,7 @@ export async function runAI(prompt: string) {
   // Las carpetas del selector valen para este encargo: se abren en él y el selector queda limpio.
   if (s.folders.length) setState({ folders: [] })
   // Modo del encargo y web de referencia (van en todas las peticiones del turno: diseño, móvil y revisión).
-  const modeBody = { mode: s.aiMode, ...(s.aiRef && { reference: s.aiRef }) }
+  const modeBody = { ...(opts.resta ? { mode: 'auto', resta: true } : { mode: s.aiMode, ...(s.aiRef && { reference: s.aiRef }) }), ...aiBody() }
   movil = false
   cortado = false
   const err = await stream(a, { prompt: t.prompt, doc: s.doc, selection: s.selection, history, folders: s.folders, ...modeBody })
@@ -323,7 +327,7 @@ export async function runVariants(of: string, prompt = '') {
     a.processing?.then(() => !a.queue.length && (a.v.cursor.verb = 'piensa'))
   })
   const ask = (a: Agent, i = list.indexOf(a)) => stream(a, {
-    prompt: t.prompt, doc, selection: [of], history: [],
+    prompt: t.prompt, doc, selection: [of], history: [], ...aiBody(),
     variant: { letter: a.letter, frame: a.frame, of, tipo, direction: direcciones[i], others: direcciones.filter((_, j) => j !== i).map((d) => d.nombre), run: t.id, fotos },
   })
   const errors = await Promise.all(list.map(ask))

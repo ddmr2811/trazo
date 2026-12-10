@@ -75,6 +75,9 @@ export interface State {
   /** Modo elegido junto al encargo (auto: con referencia, mejorar; sin ella, desde cero) y la referencia (ruta o URL). */
   aiMode: 'auto' | 'desde_cero' | 'mejorar_web'
   aiRef: string
+  /** Modelo elegido en la barra (vacío: el de por defecto del servidor) y sistema cerrado (solo lo del documento) o libre. */
+  aiModel: string
+  aiSistema: 'libre' | 'cerrado'
   highlight: string | null
   /** Nodos que los agentes están tocando ahora. */
   agentTargets: string[]
@@ -125,6 +128,8 @@ let state: State = {
   aiBusy: false,
   aiMode: 'auto',
   aiRef: '',
+  aiModel: localStorage.getItem('trazo.modelo') ?? '',
+  aiSistema: localStorage.getItem('trazo.sistema') === 'cerrado' ? 'cerrado' : 'libre',
   speed: (localStorage.getItem('trazo.speed') as Speed) || (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : '1'),
   highlight: null,
   agentTargets: [],
