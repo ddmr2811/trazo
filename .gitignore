@@ -1,0 +1,14 @@
+node_modules
+dist
+.env
+*.log
+/test-results
+/tmp
+/referencias/tmp
+/data
+/referencias
+/demo
+/pruebas-e2e
+server/carpetas.json
+server/referencias.json
+server/sepal.json

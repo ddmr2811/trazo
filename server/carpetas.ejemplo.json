@@ -1,0 +1,22 @@
+{
+ "raices": ["./mis-carpetas"],
+ "carpetas": [
+  {
+   "id": "mi-marca",
+   "nombre": "Mi marca",
+   "ruta": "./mis-carpetas/mi-marca",
+   "alias": ["mi marca", "kit de marca"],
+   "licencia": "Propio",
+   "materia_prima": ["svg/", "png/"],
+   "contacto": ["svg/"]
+  },
+  {
+   "id": "inspiracion",
+   "nombre": "Inspiración",
+   "ruta": "./mis-carpetas/inspiracion",
+   "alias": ["inspiracion", "referencias"],
+   "licencia": "Sin licencia",
+   "materia_prima": []
+  }
+ ]
+}

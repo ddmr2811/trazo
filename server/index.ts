@@ -1,0 +1,503 @@
+// Servidor de Trazo: sirve el build y hace de proxy (con streaming) hacia CLIProxyAPI.
+// La clave solo vive aquí (.env); el navegador nunca la ve.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { lookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
+import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import { streamSSE } from 'hono/streaming'
+import { serve } from '@hono/node-server'
+import { serveStatic } from '@hono/node-server/serve-static'
+import { z } from 'zod'
+import { docSchema, OpLineParser, treatSchema } from '../shared/ops.ts'
+import { DIRECTIONS_PROMPT, FALLBACK_DIRECTIONS, SYSTEM_PROMPT, describeDoc, variantBrief } from './prompt.ts'
+import { resolvePhotos, type PhotoCtx } from './photos.ts'
+import { icon, resolveIcon, searchIcons } from './icons.ts'
+import { importWeb } from './web.ts'
+import { directionsTaste, gusto } from './gusto.ts'
+import { moodRefs, pickRefs, refParts } from './referencias.ts'
+import { reviewParts } from './revision.ts'
+import { buildIdentity, identityBrief } from './alma.ts'
+import { identityOps } from './identidad.ts'
+import { judgeSymbols } from './logos.ts'
+import { dmMark } from './dm.ts'
+import { CARPETAS, carpetaParts, type Abierta } from './carpetas.ts'
+import { limpiaOp } from './ortografia.ts'
+import { pagesOf } from '../src/doc.ts'
+import { treated } from './tratamiento.ts'
+import type { Doc, Op } from '../shared/ops.ts'
+import { ESTILOS, elegirEstilo } from './estilos/index.ts'
+import { COMPONENTS } from '../shared/components/index.ts'
+
+const root = new URL('..', import.meta.url).pathname
+if (existsSync(root + '.env')) process.loadEnvFile(root + '.env')
+
+const HOST = process.env.HOST ?? '127.0.0.1'
+const PORT = Number(process.env.PORT ?? 8810)
+const AI_URL = (process.env.CLIPROXY_URL ?? 'http://127.0.0.1:8317/v1').replace(/\/$/, '')
+const AI_KEY = process.env.CLIPROXY_API_KEY ?? ''
+const AI_MODEL = process.env.TRAZO_MODEL ?? 'claude-opus-5-5'
+const AI_EFFORT = process.env.TRAZO_EFFORT ?? '' // vacío = normal; "high" como mucho
+if (AI_EFFORT && !['low', 'medium', 'high'].includes(AI_EFFORT)) throw new Error('TRAZO_EFFORT: solo low, medium o high')
+
+// Quién puede incrustar Trazo en un iframe (war room y su copia de pruebas).
+const EMBED_ORIGINS = (process.env.TRAZO_EMBED_ORIGINS ?? '').split(/[\s,]+/).filter(Boolean)
+
+const app = new Hono()
+
+app.use('*', async (c, next) => {
+  await next()
+  c.header('Content-Security-Policy', `frame-ancestors 'self' ${EMBED_ORIGINS.join(' ')}`)
+})
+
+app.get('/api/config', (c) => c.json({ embedOrigins: EMBED_ORIGINS }))
+
+const aiRequest = z.object({
+  prompt: z.string().min(1).max(20000), // cabe una carta pegada de 150 platos
+  doc: docSchema,
+  selection: z.array(z.string()).max(500).default([]),
+  history: z.array(z.object({ prompt: z.string().max(4000), summary: z.string().max(2000) })).max(6).default([]),
+  /** Carpetas de Dani elegidas en el selector, con su papel (el servidor lo rebaja a referencia si no hay licencia). */
+  folders: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]{1,40}$/), role: z.enum(['referencia', 'materia_prima']) })).max(6).default([]),
+  /** Revisión tras generar: frames nuevos que capturar y corregir en una pasada. */
+  review: z.object({ frames: z.array(z.string().max(48)).min(1).max(24) }).optional(),
+  /** Una de las tres variantes de un frame (se piden en paralelo). */
+  variant: z
+    .object({
+      letter: z.enum(['A', 'B', 'C']),
+      frame: z.string().max(48),
+      of: z.string().max(48),
+      tipo: z.string().max(200).optional(),
+      direction: z.object(Object.fromEntries(['nombre', 'paleta', 'tipografia', 'composicion', 'imagen', 'texto'].map((k) => [k, z.string().max(400)])) as Record<'nombre' | 'paleta' | 'tipografia' | 'composicion' | 'imagen' | 'texto', z.ZodString>).optional(),
+      others: z.array(z.string().max(60)).max(2).optional(),
+      /** Turno de variantes (las tres comparten las fotos usadas) y el sector para elegir fotos. */
+      run: z.string().max(40).optional(),
+      fotos: z.object({ sector: z.array(z.string().max(40)).max(8), respaldo: z.array(z.string().max(60)).max(4) }).optional(),
+    })
+    .optional(),
+})
+
+const directionsRequest = z.object({ prompt: z.string().max(4000).default(''), doc: docSchema, of: z.string().max(48) })
+
+app.get('/api/icons', (c) => c.json(searchIcons(c.req.query('q') ?? '', 60).map((name) => ({ name, ...icon(name) }))))
+app.get('/api/icon/:name', (c) => {
+  const i = icon(c.req.param('name'))
+  return i ? c.json(i) : c.json({ error: 'No existe ese icono' }, 404)
+})
+
+// Carpetas de Dani (solo lectura): lista, hoja de contacto y archivos (403 si no son materia prima).
+app.route('/api/carpetas', CARPETAS.api)
+
+app.get('/api/estilos', (c) => c.json(ESTILOS.map((e) => ({ id: e.id, nombre: e.nombre }))))
+
+app.get('/api/health', (c) => c.json({ ok: true, model: AI_MODEL }))
+
+// Fotos usadas por cada turno de variantes, para que las tres no repitan foto (se olvidan a los 15 min).
+const runs = new Map<string, { used: Set<string>; t: number }>()
+
+function photoContext(doc: Doc, prompt: string, variant?: z.infer<typeof aiRequest>['variant']): PhotoCtx {
+  const now = Date.now()
+  for (const [k, v] of runs) if (now - v.t > 15 * 60_000) runs.delete(k)
+  let used: Set<string> | undefined
+  if (variant?.run) {
+    if (!runs.has(variant.run)) runs.set(variant.run, { used: new Set(), t: now })
+    used = runs.get(variant.run)!.used
+  }
+  // Primera foto https del original: último recurso, siempre encaja con el negocio.
+  let original: string | undefined
+  const walk = (id: string) => {
+    const n = doc.nodes[id]
+    if (!n || original) return
+    if (n.type === 'image' && n.src.startsWith('https://')) original = n.src
+    n.children.forEach(walk)
+  }
+  if (variant) walk(variant.of)
+  // La foto del original ya está a la vista: ninguna variante la repite.
+  if (used && original) used.add(original)
+  const asks = `${prompt} ${variant?.direction ? Object.values(variant.direction).join(' ') : ''}`
+  const choose = variant ? (q: string, cands: { title: string; about: string }[]) => chooseCandidate(q, cands, variant.tipo ?? '', variant.direction?.imagen ?? '') : undefined
+  return { sector: variant?.fotos?.sector, respaldo: variant?.fotos?.respaldo, used, original, choose, allowBW: /blanco y negro|\bb\/n\b|monocrom|sepia|escala de grises/i.test(asks) }
+}
+
+/** Claude elige la foto que mejor encaja leyendo título y descripción de las candidatas (rápido: sin razonar). */
+async function chooseCandidate(q: string, cands: { title: string; about: string }[], tipo: string, imagen: string): Promise<number> {
+  const list = cands.map((c, i) => `${i + 1}. ${c.about}`).join('\n')
+  const t0 = Date.now()
+  const res = await fetch(`${AI_URL}/chat/completions`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(8000),
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${AI_KEY}` },
+    body: JSON.stringify({
+      model: AI_MODEL,
+      max_tokens: 400,
+      reasoning_effort: 'low',
+      messages: [
+        { role: 'system', content: 'Eliges fotos para la web de un negocio. Te paso candidatas de Wikimedia Commons (título, descripción y categorías). Responde SOLO con el número de la que mejor encaja con el negocio y con la búsqueda, o 0 si ninguna sirve. No sirven: personas concretas con nombre, militares, animales o temas de otro sector, fotos de archivo o de eventos que no tienen que ver.' },
+        { role: 'user', content: `Negocio: ${tipo || '(sin datos)'}\nTratamiento de imagen: ${imagen || '(libre)'}\nBúsqueda: ${q}\n\nCandidatas:\n${list}` },
+      ],
+    }),
+  })
+  const j = (await res.json()) as { choices?: { message?: { content?: string } }[] }
+  const m = (j.choices?.[0]?.message?.content ?? '').match(/\d+/)
+  const k = m ? Number(m[0]) : 1
+  console.info(`foto «${q}»: Claude elige ${k} en ${((Date.now() - t0) / 1000).toFixed(1)} s`)
+  return k >= 0 && k <= cands.length ? k : 1
+}
+
+// Paso previo de las variantes: qué tipo de web es y 3 direcciones de arte que contrasten.
+app.post('/api/direcciones', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
+  if (!AI_KEY) return c.json({ error: 'Falta CLIPROXY_API_KEY en el .env del servidor' }, 500)
+  const parsed = directionsRequest.safeParse(await c.req.json().catch(() => null))
+  if (!parsed.success || !parsed.data.doc.nodes[parsed.data.of]) return c.json({ error: 'Petición no válida' }, 400)
+  const { prompt, doc, of } = parsed.data
+  const fallback = { tipo: '', direcciones: FALLBACK_DIRECTIONS, fallback: true }
+  try {
+    const res = await fetch(`${AI_URL}/chat/completions`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(30_000),
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${AI_KEY}` },
+      body: JSON.stringify({
+        model: AI_MODEL,
+        max_tokens: 3000,
+        reasoning_effort: 'low',
+        messages: [
+          { role: 'system', content: `${DIRECTIONS_PROMPT}\n\n${directionsTaste(`${prompt} ${doc.name}`)}` },
+          { role: 'user', content: `${describeDoc(doc as never, [of])}\n\nFrame: "${of}"\nPetición del cliente: ${prompt || '(ninguna: tres propuestas distintas)'}` },
+        ],
+      }),
+    })
+    const j = (await res.json()) as { choices?: { message?: { content?: string } }[] }
+    const text = j.choices?.[0]?.message?.content ?? ''
+    const out = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as { tipo?: unknown; direcciones?: unknown }
+    const dirs = z.array(z.object(Object.fromEntries(['nombre', 'paleta', 'tipografia', 'composicion', 'imagen', 'texto'].map((k) => [k, z.string().max(400)])))).length(3).safeParse(out.direcciones)
+    if (!dirs.success) {
+      console.warn(`direcciones: respuesta no válida, uso las de respaldo (${text.slice(0, 120)})`)
+      return c.json(fallback)
+    }
+    const fotos = z.object({ sector: z.array(z.string()).max(8), respaldo: z.array(z.string()).max(4) }).safeParse((out as { fotos?: unknown }).fotos)
+    return c.json({
+      tipo: String(out.tipo ?? '').slice(0, 200),
+      fotos: fotos.success ? { sector: fotos.data.sector.map((x) => x.slice(0, 40)), respaldo: fotos.data.respaldo.map((x) => x.slice(0, 60)) } : undefined,
+      direcciones: dirs.data.map((d) => ({ ...d, nombre: d.nombre.slice(0, 40) })),
+    })
+  } catch (e) {
+    console.warn(`direcciones: ${(e as Error).message}; uso las de respaldo`)
+    return c.json(fallback)
+  }
+})
+
+/** Piezas sueltas para redes: cada una su frame al tamaño pedido, en fila, sin web alrededor. */
+const PIEZAS = `Son piezas sueltas, no una web: cada pieza es un frame de primer nivel al tamaño pedido (3:4 = 1080 × 1440, 4:5 = 1080 × 1350, 1:1 = 1080 × 1080, 16:9 = 1600 × 900), puestas en fila con 80 de separación (y = 0). Si no dicen cuántas, entre 3 y 4, cada una con un mensaje distinto y la misma familia visual. Letra grande para leerse en el móvil (titular de 88 a 120, nada por debajo de 28), márgenes de 80 y la marca en todas.`
+
+app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
+  if (!AI_KEY) return c.json({ error: 'Falta CLIPROXY_API_KEY en el .env del servidor' }, 500)
+  const parsed = aiRequest.safeParse(await c.req.json().catch(() => null))
+  if (!parsed.success) {
+    const i = parsed.error.issues[0]
+    return c.json({ error: `Petición no válida (${i?.path.join('.')}: ${i?.message})` }, 400)
+  }
+  const { prompt, doc, selection, history, variant, review, folders } = parsed.data
+  if (variant && (doc.nodes[variant.frame]?.type !== 'frame' || !doc.nodes[variant.of])) return c.json({ error: 'Petición no válida (variant)' }, 400)
+
+  // Estilo: el del documento (selector) o el que pida el texto. Sus reglas van con el prompt de sistema solo si está activo.
+  const estilo = variant ? null : elegirEstilo(doc.style, prompt)
+  // Carpetas: las del selector y las que nombra el encargo (las del selector mandan en el papel). No en variantes ni en la revisión.
+  const pedidas = variant || review ? [] : [...folders.map((f) => ({ id: f.id, papel: f.role })), ...CARPETAS.detectar(prompt)]
+  const conKit = pedidas.some((f) => f.id === 'kit-dm')
+  // Piezas sueltas (tarjetas, posts, carrusel), no una web: sin el paso de identidad, en fila y al tamaño pedido.
+  const piezas = /\btarjetas?\b|\bposts?\b|carrusel|\b\d\s*[x×:]\s*\d\b/i.test(prompt) && !/\bweb\b|landing|p[aá]gina/i.test(prompt)
+  // Capa de gusto (skills de diseño destiladas y, en lo de Dani, el kit «dm») según el tipo de encargo.
+  const taste = gusto(prompt, `${doc.name} ${variant?.tipo ?? ''}${conKit ? ' marca dm' : ''}`, { glass: estilo?.id === 'glass', apple: estilo?.id === 'apple' })
+  const messages: { role: string; content: string | Awaited<ReturnType<typeof refParts>> }[] = [{ role: 'system', content: [SYSTEM_PROMPT, estilo?.reglas, taste.text].filter(Boolean).join('\n\n') }]
+  for (const h of history) {
+    messages.push({ role: 'user', content: h.prompt }, { role: 'assistant', content: h.summary })
+  }
+  const brief = variant ? `\n\n${variantBrief(doc as never, variant)}` : ''
+  const ask = `${describeDoc(doc as never, selection)}${brief}\n\nPetición: ${prompt}`
+  // Referencias de Dani como imágenes, solo al diseñar algo nuevo (no en retoques ni en las variantes, que ya llevan dirección).
+  const isNew = !variant && !review && (!doc.root.length || (/\b(dise[nñ]a|crea|haz|hazme|monta|rehaz|redise[nñ]a)/i.test(prompt) && /landing|portada|web|p[aá]gina|pantalla|home|app|panel|dashboard|onboarding|tienda/i.test(prompt)))
+  if (review) {
+    // En la revisión, el kit «dm» vuelve a ir delante en lo personal: es contra lo que se mide.
+    // Si el turno recreó el fondo de una carpeta de referencia, sus degradados a lo ancho no son un fallo que quitar.
+    const fondos = [...folders.map((f) => f.role), ...CARPETAS.detectar(prompt).map((f) => f.papel)].includes('referencia')
+    const rev = await reviewParts(doc as never, review.frames, prompt, { fondos })
+    const kit = taste.kind === 'personal' ? await refParts('personal', prompt) : []
+    messages.push({ role: 'user', content: [...kit, { type: 'text', text: describeDoc(doc as never, []) }, ...rev.parts] })
+  }
+
+  return streamSSE(c, async (stream) => {
+    const ctrl = new AbortController()
+    stream.onAbort(() => ctrl.abort())
+    // Toda operación sale con el nombre de Dani sin tilde y comillas rectas (server/ortografia.ts).
+    const send = (event: string, data: unknown) => stream.writeSSE({ event, data: JSON.stringify(event === 'op' ? limpiaOp(data) : data) })
+    // Cola en orden: las fotos se resuelven antes de mandar su operación, sin adelantar a las siguientes.
+    let chain: Promise<unknown> = Promise.resolve()
+    const later = (fn: () => Promise<unknown>) => (chain = chain.then(fn).catch(() => {}))
+    const photoCtx = photoContext(doc as never, prompt, variant)
+    let symbolPath: { path: string; fillRule: 'nonzero' | 'evenodd' } | null = null
+    let abiertas: Abierta[] = []
+    // «carpeta:<id>/<ruta>»: el archivo real, solo si su carpeta va como materia prima y su licencia lo deja.
+    const fromFolder = async (op: Op): Promise<{ op: Op } | { error: string }> => {
+      if ((op.op !== 'create' && op.op !== 'update') || typeof op.props.src !== 'string' || !op.props.src.startsWith('carpeta:')) return { op }
+      const id = op.props.src.slice(8).split('/')[0]
+      if (abiertas.some((a) => a.id === id && a.papel === 'referencia')) return { error: `«${id}» va como referencia: su ambiente se recrea, sus archivos no se incrustan` }
+      const r = await CARPETAS.resolverSrc(op.props.src)
+      return r.ok ? { op: { ...op, props: { ...op.props, src: r.src } } } : { error: r.error }
+    }
+    const parser = new OpLineParser((r) => {
+      if (r.ok && r.op.op === 'component') {
+        const comp = COMPONENTS[r.op.component]
+        const ok = comp && estilo?.componentes.includes(r.op.component) ? comp.schema.safeParse(r.op.data) : null
+        if (!ok?.success) {
+          const why = !ok ? `el componente «${r.op.component}» no está disponible` : `${ok.error.issues[0]?.path.join('.')}: ${ok.error.issues[0]?.message}`
+          later(() => send('invalid', { error: why, line: r.line.slice(0, 300) }))
+          return
+        }
+      }
+      if (r.ok) {
+        // Fuera del estilo Glass el cristal sigue prohibido: la marca web.glass no pasa.
+        if ((r.op.op === 'create' || r.op.op === 'update') && r.op.props.web?.glass && estilo?.id !== 'glass') { const { glass: _g, ...web } = r.op.props.web; r.op.props = { ...r.op.props, web } }
+        // «"path":"simbolo"»: el símbolo de la identidad, sin que la IA tenga que copiar su trazado.
+        if ((r.op.op === 'create' || r.op.op === 'update') && r.op.props.path === 'simbolo' && symbolPath?.path) r.op.props = { ...r.op.props, path: symbolPath.path, vb: [100, 100], fillRule: symbolPath.fillRule }
+        // Un frame interior sin relleno es un contenedor (una fila, una columna): transparente, no blanco.
+        if (r.op.op === 'create' && r.op.type === 'frame' && r.op.parent && r.op.props.fill === undefined && !r.op.props.fills && !r.op.props.instanceOf) r.op.props = { ...r.op.props, fill: 'transparent' }
+        // «"path":"dm"»: la marca del kit «dm» con su aviso (server/dm.ts), en varias piezas.
+        if (r.op.op === 'create' && r.op.props.path === 'dm') {
+          for (const op of dmMark(r.op.id, r.op.parent ?? null, r.op.props, r.op.label)) later(() => send('op', op))
+          return
+        }
+        const line = r.line
+        const ready = fromFolder(r.op).then(async (x): Promise<{ op: Op } | { error: string }> => ('op' in x ? { op: await resolvePhotos(resolveIcon(x.op), photoCtx) } : x))
+        later(async () => { const x = await ready; return 'op' in x ? send('op', x.op) : send('invalid', { error: x.error, line: line.slice(0, 300) }) })
+      } else later(() => send('invalid', { error: r.error, line: r.line.slice(0, 300) }))
+    })
+    try {
+      if (!review) {
+        // Diseño nuevo: primero la identidad (alma), con su nota, su marca y su página; luego la web sale de ella.
+        let idBrief = ''
+        let tone: ReturnType<typeof moodRefs> = []
+        // Antes de diseñar, abre las carpetas pedidas: hoja de contacto, notas y papel (con su aviso de licencia) a la vista del turno.
+        if (pedidas.length) {
+          await send('start', { model: AI_MODEL, estilo: estilo?.id ?? null, gusto: taste.kind, fase: 'carpetas' })
+          abiertas = await CARPETAS.abrir(pedidas)
+          for (const a of abiertas) {
+            await send('carpeta', { id: a.id, nombre: a.nombre, papel: a.papel, licencia: a.licencia, aviso: a.aviso, archivos: a.lista.length, hoja: a.hoja ? `/api/carpetas/${a.id}/contacto.jpg` : null })
+            await send('thinking', { text: `Carpeta abierta: ${a.nombre} · hoja de contacto${a.leeme ? ' + notas' : ''} · ${a.papel === 'materia_prima' ? 'materia prima' : 'referencia'}\n` })
+          }
+        }
+        if (isNew && taste.kind !== 'app' && !piezas) {
+          await send('start', { model: AI_MODEL, estilo: estilo?.id ?? null, gusto: taste.kind, fase: 'alma' })
+          await send('thinking', { text: 'Busco la metáfora de la marca: tres del mundo real y me quedo con la que no valdría para cualquiera del sector…\n' })
+          const t0 = Date.now()
+          const id = await buildIdentity({ url: AI_URL, key: AI_KEY, model: AI_MODEL, effort: AI_EFFORT, prompt, kind: taste.kind, name: doc.name, signal: ctrl.signal })
+          console.info(`alma: ${id ? `«${id.metaforas[id.elegida]?.metafora}» (${id.tono})` : 'sin identidad'} en ${((Date.now() - t0) / 1000).toFixed(0)} s`)
+          // Tres propuestas de símbolo, a mano; el juez sin contexto elige la que se reconoce.
+          let judged: Awaited<ReturnType<typeof judgeSymbols>> = null
+          if (id?.simbolo.path) {
+            const seed = [...prompt].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7)
+            await send('thinking', { text: 'Dibujo tres símbolos y miro cuál se reconoce sin leer…\n' })
+            judged = await judgeSymbols(id, { url: AI_URL, key: AI_KEY, model: AI_MODEL, signal: ctrl.signal }, seed)
+            const pick = judged?.list[judged.best]
+            if (pick) id.simbolo = { ...id.simbolo, objeto: pick.objeto, path: pick.path, fillRule: pick.fillRule }
+            console.info(`logos: ${judged?.list.map((p) => `«${p.objeto}» visto «${p.visto}» ${p.nota}`).join(' · ')}`)
+          }
+          if (id) symbolPath = id.simbolo
+          if (id) {
+
+            // La página «Identidad» va antes que la web: si la página actual está vacía, es ella; si no, una nueva.
+            const pages = pagesOf(doc as never)
+            const page = { current: (doc.page ?? pages[0].id) as string, empty: !doc.root.length, taken: pages.map((p) => p.id) }
+            // La identidad busca sus fotos aparte: la web puede repetirlas (es la misma marca).
+            const idPhotos = { ...photoCtx, used: new Set<string>() }
+            for (const op of identityOps(id, taste.kind, page, judged)) {
+              const ready = resolvePhotos(op as never, idPhotos)
+              later(async () => send('op', await ready))
+            }
+            idBrief = `\n\n${identityBrief(id, taste.kind)}`
+            tone = moodRefs(id.referencias)
+          }
+        }
+        const refs = isNew ? await refParts(taste.kind, `${prompt} ${doc.name}`, tone) : []
+        const text = `${ask}${idBrief}${piezas ? `\n\n${PIEZAS}` : ''}`
+        const folderParts = await carpetaParts(abiertas)
+        messages.push({ role: 'user', content: refs.length || folderParts.length ? [...folderParts, ...refs, { type: 'text', text }] : text })
+      }
+      const res = await fetch(`${AI_URL}/chat/completions`, {
+        method: 'POST',
+        signal: ctrl.signal,
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${AI_KEY}` },
+        body: JSON.stringify({
+          model: AI_MODEL,
+          stream: true,
+          max_tokens: 32000,
+          messages,
+          ...(AI_EFFORT ? { reasoning_effort: AI_EFFORT } : {}),
+        }),
+      })
+      if (!res.ok || !res.body) {
+        const text = await res.text().catch(() => '')
+        let msg = `La IA respondió ${res.status}`
+        try {
+          const j = JSON.parse(text)
+          if (j?.error?.message) msg += `: ${j.error.message}`
+        } catch {}
+        await send('error', { message: msg })
+        return
+      }
+      await send('start', { model: AI_MODEL, estilo: estilo?.id ?? null, gusto: taste.kind, referencias: isNew ? pickRefs(taste.kind, `${prompt} ${doc.name}`).map((r) => r.file.split('/').pop()) : [] })
+      const decoder = new TextDecoder()
+      let sse = ''
+      let thinking = ''
+      let lastThink = 0
+      for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+        sse += decoder.decode(chunk, { stream: true })
+        let i: number
+        while ((i = sse.indexOf('\n')) >= 0) {
+          const line = sse.slice(0, i).trim()
+          sse = sse.slice(i + 1)
+          if (!line.startsWith('data:')) continue
+          const data = line.slice(5).trim()
+          if (data === '[DONE]') continue
+          try {
+            const j = JSON.parse(data)
+            const d = j?.choices?.[0]?.delta
+            if (typeof d?.content === 'string' && d.content) parser.push(d.content)
+            if (typeof d?.reasoning_content === 'string') thinking += d.reasoning_content
+            // Por qué termina (si es «length», se ha quedado sin tokens a medias): al registro del servicio.
+            const fin = j?.choices?.[0]?.finish_reason
+            if (fin && fin !== 'stop') console.warn(`ia: termina por «${fin}»${j?.usage ? ` (${JSON.stringify(j.usage)})` : ''}`)
+            if (j?.error) later(() => send('error', { message: String(j.error.message ?? 'Error de la IA') }))
+          } catch {}
+        }
+        if (thinking && Date.now() - lastThink > 250) {
+          const text = thinking
+          later(() => send('thinking', { text }))
+          thinking = ''
+          lastThink = Date.now()
+        }
+      }
+      parser.end()
+      await chain
+      await send('done', {})
+    } catch (e) {
+      if (!ctrl.signal.aborted) await send('error', { message: `No se pudo hablar con la IA: ${(e as Error).message}` })
+    }
+  })
+})
+
+// Proxy de imágenes: hace que las imágenes externas sean del mismo origen (para exportar a PNG).
+function privateIp(ip: string) {
+  if (ip.includes(':')) {
+    const l = ip.toLowerCase()
+    if (l.startsWith('::ffff:')) return privateIp(l.slice(7))
+    return l === '::1' || l === '::' || l.startsWith('fc') || l.startsWith('fd') || l.startsWith('fe80')
+  }
+  const [a, b] = ip.split('.').map(Number)
+  return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224
+}
+async function safeUrl(raw: string) {
+  const u = new URL(raw)
+  if (u.protocol !== 'https:') throw new Error('solo https')
+  const host = u.hostname.replace(/^\[|\]$/g, '')
+  const addrs = isIP(host) ? [{ address: host }] : await lookup(host, { all: true })
+  if (!addrs.length || addrs.some((a) => privateIp(a.address))) throw new Error('host no permitido')
+  return u
+}
+// Importar una web por URL (Playwright en el servidor). Una a la vez: abrir un navegador pesa.
+let importing = false
+const hostOk = new Map<string, Promise<URL>>()
+const safeCached = (u: string) => {
+  const host = new URL(u).host
+  if (!hostOk.has(host)) hostOk.set(host, safeUrl(`https://${host}/`).catch((e) => { hostOk.delete(host); throw e }))
+  return hostOk.get(host)!.then(() => {
+    if (!u.startsWith('https://')) throw new Error('solo https')
+    return new URL(u)
+  })
+}
+app.post('/api/importar-web', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { url?: unknown } | null
+  const url = typeof body?.url === 'string' ? body.url.trim() : ''
+  if (!/^https:\/\/[^\s]+$/.test(url) || url.length > 2000) return c.json({ error: 'Pon una dirección que empiece por https://' }, 400)
+  if (importing) return c.json({ error: 'Ya hay una web importándose; prueba en unos segundos.' }, 429)
+  importing = true
+  try {
+    const r = await Promise.race([importWeb(url, safeCached), new Promise<never>((_, rej) => setTimeout(() => rej(new Error('la web tardó demasiado')), 45000))])
+    return c.json(r)
+  } catch (e) {
+    return c.json({ error: `No se pudo importar: ${(e as Error).message.split('\n')[0]}` }, 502)
+  } finally {
+    importing = false
+  }
+})
+
+class ImgError extends Error {
+  status: 413 | 502
+  constructor(msg: string, status: 413 | 502) { super(msg); this.status = status }
+}
+/** Una imagen de fuera, por el proxy (solo direcciones públicas, como mucho 4 redirecciones y 15 MB). */
+async function fetchImage(raw: string): Promise<{ buf: Uint8Array<ArrayBuffer>; type: string }> {
+  let url = await safeUrl(raw)
+  for (let hop = 0; hop < 4; hop++) {
+    const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15000) })
+    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+      url = await safeUrl(new URL(res.headers.get('location')!, url).toString())
+      continue
+    }
+    const type = res.headers.get('content-type') ?? ''
+    if (!res.ok || !type.startsWith('image/')) throw new ImgError('imagen no disponible', 502)
+    const buf = new Uint8Array(await res.arrayBuffer())
+    if (buf.byteLength > 15 * 1024 * 1024) throw new ImgError('imagen demasiado grande', 413)
+    return { buf, type }
+  }
+  throw new ImgError('demasiadas redirecciones', 502)
+}
+
+// Con t (y tinta, papel y ancho), la foto sale con el tratamiento de la marca aplicado (server/tratamiento.ts).
+app.get('/api/img', async (c) => {
+  const url = c.req.query('url') ?? ''
+  const t = treatSchema.safeParse({ type: c.req.query('t'), ink: c.req.query('ink') || undefined, paper: c.req.query('paper') || undefined })
+  try {
+    if (c.req.query('t') && t.success) {
+      try {
+        const out = await treated(url, async () => Buffer.from((await fetchImage(url)).buf), t.data, Number(c.req.query('w')) || 1200)
+        return c.body(new Uint8Array(out.buf), 200, { 'content-type': out.type, 'cache-control': 'public, max-age=86400' })
+      } catch (e) {
+        // Si ffmpeg no puede con ella, mejor la foto sin tratar que un hueco.
+        if (e instanceof ImgError) throw e
+        console.warn(`tratamiento ${t.data.type}: ${(e as Error).message}`)
+      }
+    }
+    const { buf, type } = await fetchImage(url)
+    return c.body(buf, 200, { 'content-type': type, 'cache-control': 'public, max-age=86400' })
+  } catch (e) {
+    if (e instanceof ImgError) return c.text(e.message, e.status)
+    return c.text(`url no válida: ${(e as Error).message}`, 400)
+  }
+})
+
+// Compartir: una copia del documento, de solo lectura, en /v/<id> (la sirve la misma app en modo visor).
+const SHARED = root + 'data/compartidos/'
+mkdirSync(SHARED, { recursive: true })
+app.post('/api/compartir', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { doc?: unknown } | null
+  const r = docSchema.safeParse(body?.doc)
+  if (!r.success) return c.json({ error: 'Documento no válido' }, 400)
+  const id = randomBytes(10).toString('hex')
+  writeFileSync(`${SHARED}${id}.json`, JSON.stringify(body!.doc))
+  return c.json({ id, url: `/v/${id}` })
+})
+app.get('/api/compartido/:id', (c) => {
+  const id = c.req.param('id')
+  if (!/^[a-f0-9]{20}$/.test(id) || !existsSync(`${SHARED}${id}.json`)) return c.json({ error: 'Este enlace no existe' }, 404)
+  return c.body(readFileSync(`${SHARED}${id}.json`, 'utf8'), 200, { 'content-type': 'application/json' })
+})
+
+// Las letras (OFL) se pueden pedir desde otra web: un HTML exportado que las enlace también las carga.
+app.use('/fonts/*', async (c, next) => { await next(); c.header('Access-Control-Allow-Origin', '*') })
+app.use('/*', serveStatic({ root: root + 'dist' }))
+app.get('*', serveStatic({ path: root + 'dist/index.html' }))
+
+serve({ fetch: app.fetch, hostname: HOST, port: PORT }, (i) => {
+  console.log(`Trazo en http://${HOST}:${i.port} (modelo ${AI_MODEL}${AI_EFFORT ? `, esfuerzo ${AI_EFFORT}` : ''})`)
+})
