@@ -19,6 +19,8 @@ import { detectKind, directionsTaste, gusto, letraDe } from './gusto.ts'
 import { moodRefs, pickRefs, refParts } from './referencias.ts'
 import { reviewParts, type Critico } from './revision.ts'
 import { ensenaTrabajos } from './molde.ts'
+import { proveedorImagenes } from './imagenes.ts'
+import { juezIA, objetoDelJuego } from './juego.ts'
 import { buildIdentity, identityBrief } from './alma.ts'
 import { identityOps } from './identidad.ts'
 import { judgeSymbols } from './logos.ts'
@@ -53,6 +55,18 @@ const AI_KEY = PROVS[0].key
 const AI_MODEL = PROVS[0].modelos[0]
 /** El segundo modelo que critica las capturas en la revisión: TRAZO_CRITICA_MODEL, o los de otro proveedor que el que
  * diseña (con Claude diseñando, Gemini: el último de la lista y, si no responde, el primero). Sin otro, no hay crítica. */
+// Juego de imágenes (molde de trabajos): el proveedor de imágenes del .env (server/imagenes.ts) y el juez con visión
+// que rechaza texto, logos, pantallas o personas (TRAZO_JUEZ_MODEL, o el primero de otro proveedor que el de siempre).
+const IMG = proveedorImagenes()
+const JUEZ = (() => {
+  const fijo = process.env.TRAZO_JUEZ_MODEL ? elegirModelo(PROVS, process.env.TRAZO_JUEZ_MODEL) : null
+  const otro = PROVS.find((p) => p.id !== PROVS[0].id && p.key && p.modelos.length)
+  const pick = fijo ?? (otro ? { prov: otro, model: otro.modelos[0] } : null)
+  return pick?.prov.key ? juezIA((b) => completar(pick.prov, b, { timeoutMs: 60_000 }), pick.model) : null
+})()
+/** Un marcador liso 2:1 del tono del juego (sin generador de imágenes). */
+const MARCADOR = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640"><rect width="1280" height="640" fill="#0B0C0E"/></svg>').toString('base64')}`
+
 function criticoPara(disena: Proveedor): { nombre: string; pedir: Critico } | undefined {
   const fijo = process.env.TRAZO_CRITICA_MODEL ? elegirModelo(PROVS, process.env.TRAZO_CRITICA_MODEL) : null
   const otro = PROVS.find((p) => p.id !== disena.id && p.key && p.modelos.length)
@@ -324,7 +338,7 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
   const extra = `${doc.name} ${variant?.tipo ?? ''}${conKit ? ' marca dm' : ''}`
   // Brújula: 2 o 3 fuentes afines al tipo de encargo (siempre las mismas para el mismo texto: la revisión las vuelve a sacar).
   const kind = detectKind(`${prompt} ${extra}`)
-  const guia = BRUJULA && !variant && !resta ? guiar(BRUJULA, prompt, kind, kind === 'personal' ? { acento: '#1D9BF0 (Azul DM del kit)', letra: 'Hanken Grotesk', radio: '2' } : { acento: 'el de la paleta del encargo', letra: letraDe(kind), radio: '2–6 (botón recto)' }) : null
+  const guia = BRUJULA && !variant && !resta ? guiar(BRUJULA, prompt, kind, kind === 'personal' ? { acento: '#1D9BF0 (Azul DM del kit)', letra: 'Hanken Grotesk', radio: '2' } : { acento: 'el de la paleta del encargo', letra: letraDe(kind), radio: '2–6 (botón recto)' }, { imagenes: !!IMG }) : null
   const taste = gusto(prompt, extra, { glass: estilo?.id === 'glass', apple: estilo?.id === 'apple', ref: !!inv, mobileOf: mobileOf ?? null, degradados: guia?.degradados })
   const messages: { role: string; content: string | Awaited<ReturnType<typeof refParts>> }[] = [{ role: 'system', content: [SYSTEM_PROMPT, estilo?.reglas, taste.text, guia?.text, sistema === 'cerrado' && SISTEMA_CERRADO(doc as never), resta && RESTA(doc as never, prompt)].filter(Boolean).join('\n\n') }]
   for (const h of history) {
@@ -422,6 +436,31 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
         // «"path":"dm"»: la marca del kit «dm» con su aviso (server/dm.ts), en varias piezas.
         if (r.op.op === 'create' && r.op.props.path === 'dm') {
           for (const op of dmMark(r.op.id, r.op.parent ?? null, r.op.props, r.op.label)) later(() => send('op', op))
+          return
+        }
+        // «objeto:<…>»: un objeto del juego de imágenes (generado e igualado con los demás), en la imagen o en los cambios
+        // de una instancia (la tarjeta de un trabajo hecha con un componente); sin proveedor, un marcador liso.
+        if ((r.op.op === 'create' || r.op.op === 'update') && (String(r.op.props.src ?? '').startsWith('objeto:') || Object.values(r.op.props.overrides ?? {}).some((o) => String(o.src ?? '').startsWith('objeto:')))) {
+          const op = r.op
+          const resolver = async (src: string): Promise<string> => {
+            const objeto = src.slice(7).trim().slice(0, 200)
+            if (!IMG) return MARCADOR
+            try {
+              const o = await objetoDelJuego(objeto, IMG, JUEZ)
+              void send('juego', { objeto, url: o.dataUrl, modelo: o.modelo, proveedor: o.proveedor, intentos: o.intentos, rechazos: o.rechazos, costeUsd: o.costeUsd })
+              return o.dataUrl
+            } catch (e) {
+              void send('juego', { objeto, error: (e as Error).message, modelo: IMG.modelo })
+              return MARCADOR
+            }
+          }
+          const ready = (async (): Promise<Op> => {
+            const props = { ...op.props }
+            if (typeof props.src === 'string' && props.src.startsWith('objeto:')) Object.assign(props, { src: await resolver(props.src), rawImage: true })
+            if (props.overrides) props.overrides = Object.fromEntries(await Promise.all(Object.entries(props.overrides).map(async ([k, o]) => [k, typeof o.src === 'string' && o.src.startsWith('objeto:') ? { ...o, src: await resolver(o.src), rawImage: true } : o])))
+            return { ...op, props } as Op
+          })()
+          later(async () => send('op', await ready))
           return
         }
         const line = r.line

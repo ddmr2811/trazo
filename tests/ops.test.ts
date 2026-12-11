@@ -74,3 +74,11 @@ test('un degradado escrito solo con sus paradas, y con más de las que caben, se
   expect(fills[0].stops!.at(-1)!.color).toBe('#D9765C')
   expect(fills[1].type).toBe('grain')
 })
+
+test('una imagen del juego del molde («objeto:…») llega como operación válida para que el servidor la genere', () => {
+  const ops: Op[] = []
+  const p = new OpLineParser((r) => r.ok && ops.push(r.op))
+  p.push('{"op":"create","id":"obj1","type":"image","parent":"t1","props":{"w":640,"h":320,"src":"objeto:una hogaza de pan de masa madre"}}\n')
+  p.end()
+  expect(ops).toHaveLength(1)
+})

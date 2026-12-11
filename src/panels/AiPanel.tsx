@@ -95,6 +95,19 @@ function TurnBlock({ turn: t, n }: { turn: Turn; n: number }) {
           </ul>
         </div>
       ) : null}
+      {t.juego?.length ? (
+        <div className="turn-juego" aria-label="Juego de imágenes">
+          <p className="turn-note">Juego de imágenes: {t.juego.length} {t.juego.length === 1 ? 'objeto' : 'objetos'} con la misma luz · {[...new Set(t.juego.map((o) => o.modelo))].join(', ')}</p>
+          <ul>
+            {t.juego.map((o) => (
+              <li key={o.objeto}>
+                {o.url ? <img src={o.url} alt={o.objeto} /> : <span className="jg-vacio" />}
+                <p>{o.objeto}<br /><span>{o.error ? `sin imagen: ${o.error}` : `${o.intentos === 1 ? 'a la primera' : `${o.intentos} intentos`}${o.rechazos?.length ? ` (${o.rechazos.join('; ')})` : ''}`}</span></p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {t.note && <p className="turn-note">{t.note}</p>}
       {t.directions && <p className="turn-note">{t.directions.map((d, i) => `${'ABC'[i]} · ${d}`).join('   ')}</p>}
       <ol className="steps">

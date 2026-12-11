@@ -143,7 +143,7 @@ const propsSchema = z
     letterSpacing: num(-20, 60),
     /** Foto que no lleva el tratamiento de la marca (una captura de interfaz, un retrato que no debe tocarse). */
     rawImage: z.boolean(),
-    src: z.string().max(4_000_000).regex(/^(https:\/\/|data:image\/|foto:|obra:|carpeta:|ref:|$)/, 'src: https://, data:image/, foto:, obra:, carpeta: o ref:'),
+    src: z.string().max(4_000_000).regex(/^(https:\/\/|data:image\/|foto:|obra:|carpeta:|ref:|objeto:|$)/, 'src: https://, data:image/, foto:, obra:, carpeta:, ref: u objeto:'),
     layout: layoutSchema.nullable(),
     /** Ancho y alto: fijo, ajustado al contenido (hug) o rellenar el padre con auto layout (fill). */
     sizeW: sizing,

@@ -41,8 +41,11 @@ export interface Turn {
   carpetas?: CarpetaAbierta[]
   /** Fuentes de la brújula de diseño que orientaron el turno: qué tomó de cada una y qué cambió. */
   brujula?: FuenteBrujula[]
+  /** Juego de imágenes del molde de trabajos: cada objeto generado, con el modelo que lo hizo. */
+  juego?: ObjetoJuego[]
 }
 
+export interface ObjetoJuego { objeto: string; url?: string; modelo: string; proveedor?: string; intentos?: number; rechazos?: string[]; costeUsd?: number; error?: string }
 export interface FuenteBrujula { nombre: string; tipo: 'web' | 'idea'; uso?: string; toma: string; cambia: string }
 
 export type Papel = 'referencia' | 'materia_prima'
