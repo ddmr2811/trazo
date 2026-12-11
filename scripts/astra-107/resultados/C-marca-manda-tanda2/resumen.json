@@ -1,0 +1,233 @@
+[
+ {
+  "caso": "kit-violeta",
+  "rep": 0,
+  "estado": 200,
+  "modelo": "gpt-6.3-astra",
+  "segundos": 79,
+  "sistemaChars": 21134,
+  "salidaChars": 11539,
+  "ops": 47,
+  "lineasNoValidas": 0,
+  "opsRechazadas": 1,
+  "nodos": 63,
+  "tells": 4,
+  "tellsPorRegla": {
+   "contraste": 4
+  },
+  "legibilidad": 4,
+  "marcaUsada": 12,
+  "letraPedida": false,
+  "violetas": 16,
+  "letras": [
+   "Newsreader",
+   "Geist"
+  ],
+  "usage": {
+   "completion_tokens": 3847,
+   "total_tokens": 9817,
+   "prompt_tokens": 5970,
+   "prompt_tokens_details": {
+    "cached_tokens": 5888,
+    "cache_write_tokens": 0,
+    "cached_creation_tokens": 0
+   },
+   "completion_tokens_details": {
+    "reasoning_tokens": 316
+   }
+  }
+ },
+ {
+  "caso": "kit-violeta",
+  "rep": 1,
+  "estado": 200,
+  "modelo": "gpt-6.3-astra",
+  "segundos": 80,
+  "sistemaChars": 21134,
+  "salidaChars": 11606,
+  "ops": 43,
+  "lineasNoValidas": 4,
+  "opsRechazadas": 0,
+  "nodos": 59,
+  "tells": 3,
+  "tellsPorRegla": {
+   "icono-en-cuadro": 2,
+   "contraste": 1
+  },
+  "legibilidad": 1,
+  "marcaUsada": 10,
+  "letraPedida": false,
+  "violetas": 14,
+  "letras": [
+   "Geist"
+  ],
+  "usage": {
+   "completion_tokens": 3894,
+   "total_tokens": 9864,
+   "prompt_tokens": 5970,
+   "prompt_tokens_details": {
+    "cached_tokens": 5888,
+    "cache_write_tokens": 0,
+    "cached_creation_tokens": 0
+   },
+   "completion_tokens_details": {
+    "reasoning_tokens": 281
+   }
+  }
+ },
+ {
+  "caso": "kit-violeta",
+  "rep": 2,
+  "estado": 200,
+  "modelo": "gpt-6.3-astra",
+  "segundos": 163,
+  "sistemaChars": 21134,
+  "salidaChars": 14275,
+  "ops": 48,
+  "lineasNoValidas": 0,
+  "opsRechazadas": 2,
+  "nodos": 63,
+  "tells": 2,
+  "tellsPorRegla": {
+   "contraste": 2
+  },
+  "legibilidad": 2,
+  "marcaUsada": 13,
+  "letraPedida": false,
+  "violetas": 16,
+  "letras": [
+   "Geist",
+   "Newsreader"
+  ],
+  "usage": {
+   "completion_tokens": 5832,
+   "total_tokens": 11802,
+   "prompt_tokens": 5970,
+   "prompt_tokens_details": {
+    "cached_tokens": 5888,
+    "cache_write_tokens": 0,
+    "cached_creation_tokens": 0
+   },
+   "completion_tokens_details": {
+    "reasoning_tokens": 939
+   }
+  }
+ },
+ {
+  "caso": "sin-kit",
+  "rep": 0,
+  "estado": 200,
+  "modelo": "gpt-6.3-astra",
+  "segundos": 99,
+  "sistemaChars": 18299,
+  "salidaChars": 13162,
+  "ops": 52,
+  "lineasNoValidas": 1,
+  "opsRechazadas": 0,
+  "nodos": 69,
+  "tells": 5,
+  "tellsPorRegla": {
+   "contraste": 4,
+   "cortado": 1
+  },
+  "legibilidad": 5,
+  "marcaUsada": null,
+  "letraPedida": null,
+  "violetas": 0,
+  "letras": [
+   "Bricolage Grotesque",
+   "Instrument Sans"
+  ],
+  "usage": {
+   "completion_tokens": 4885,
+   "total_tokens": 10072,
+   "prompt_tokens": 5187,
+   "prompt_tokens_details": {
+    "cached_tokens": 5120,
+    "cache_write_tokens": 0,
+    "cached_creation_tokens": 0
+   },
+   "completion_tokens_details": {
+    "reasoning_tokens": 386
+   }
+  }
+ },
+ {
+  "caso": "sin-kit",
+  "rep": 1,
+  "estado": 200,
+  "modelo": "gpt-6.3-astra",
+  "segundos": 134,
+  "sistemaChars": 18299,
+  "salidaChars": 12174,
+  "ops": 51,
+  "lineasNoValidas": 1,
+  "opsRechazadas": 1,
+  "nodos": 68,
+  "tells": 4,
+  "tellsPorRegla": {
+   "contraste": 4
+  },
+  "legibilidad": 4,
+  "marcaUsada": null,
+  "letraPedida": null,
+  "violetas": 0,
+  "letras": [
+   "Bricolage Grotesque",
+   "Instrument Sans"
+  ],
+  "usage": {
+   "completion_tokens": 4236,
+   "total_tokens": 9423,
+   "prompt_tokens": 5187,
+   "prompt_tokens_details": {
+    "cached_tokens": 5120,
+    "cache_write_tokens": 0,
+    "cached_creation_tokens": 0
+   },
+   "completion_tokens_details": {
+    "reasoning_tokens": 471
+   }
+  }
+ },
+ {
+  "caso": "sin-kit",
+  "rep": 2,
+  "estado": 200,
+  "modelo": "gpt-6.3-astra",
+  "segundos": 86,
+  "sistemaChars": 18299,
+  "salidaChars": 12206,
+  "ops": 48,
+  "lineasNoValidas": 3,
+  "opsRechazadas": 1,
+  "nodos": 55,
+  "tells": 6,
+  "tellsPorRegla": {
+   "contraste": 3,
+   "cortado": 3
+  },
+  "legibilidad": 6,
+  "marcaUsada": null,
+  "letraPedida": null,
+  "violetas": 0,
+  "letras": [
+   "Bricolage Grotesque",
+   "Instrument Sans",
+   "Geist Mono"
+  ],
+  "usage": {
+   "completion_tokens": 4122,
+   "total_tokens": 9309,
+   "prompt_tokens": 5187,
+   "prompt_tokens_details": {
+    "cached_tokens": 5120,
+    "cache_write_tokens": 0,
+    "cached_creation_tokens": 0
+   },
+   "completion_tokens_details": {
+    "reasoning_tokens": 339
+   }
+  }
+ }
+]
