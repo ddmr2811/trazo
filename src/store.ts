@@ -39,7 +39,11 @@ export interface Turn {
   directions?: string[]
   /** Carpetas de Dani que abrió el turno antes de diseñar, con su papel y su nota de licencia. */
   carpetas?: CarpetaAbierta[]
+  /** Fuentes de la brújula de diseño que orientaron el turno: qué tomó de cada una y qué cambió. */
+  brujula?: FuenteBrujula[]
 }
+
+export interface FuenteBrujula { nombre: string; tipo: 'web' | 'idea'; uso?: string; toma: string; cambia: string }
 
 export type Papel = 'referencia' | 'materia_prima'
 export interface CarpetaAbierta { id: string; nombre: string; papel: Papel; licencia: string; aviso: string; archivos: number; hoja: string | null }

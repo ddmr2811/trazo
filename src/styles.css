@@ -340,6 +340,10 @@ textarea { font: inherit; color: inherit; }
 .folder-chip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 4px 0 8px; font-size: 12px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--radius); }
 .folder-chip.materia_prima { border-color: #2e6b4a; }
 .folder-chip button { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; background: transparent; color: var(--dim); }
+.turn-brujula ul { list-style: none; margin: 6px 14px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.turn-brujula li { font-size: 12px; }
+.turn-brujula li span { color: var(--dim); }
+.turn-brujula li p { margin: 2px 0 0; color: var(--dim); }
 .turn-folders { list-style: none; margin: 8px 14px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .turn-folders li { display: grid; grid-template-columns: 64px 1fr; gap: 8px; align-items: start; }
 .turn-folders img { width: 64px; height: 44px; object-fit: cover; object-position: top left; border: 1px solid var(--line-2); border-radius: 3px; }
