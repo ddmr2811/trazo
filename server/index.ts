@@ -354,14 +354,14 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
   const ask = `${describeDoc(doc as never, selection)}${brief}\n\nPetición: ${prompt}${movil ? '\n\nEn esta pasada, solo la web de escritorio (1440). La versión móvil (390) va después, en otra pasada: no la dibujes ahora.' : ''}${mobileOf ? `\n\nAhora la versión móvil (390) del frame «${mobileOf}».` : ''}${continuar ? '\n\nTu respuesta anterior se cortó por largo. Sigue en el mismo frame con lo que falte (mira el documento: lo que ya está no se repite ni se vuelve a crear), sección por sección y en orden, hasta el pie. Sin variables, páginas ni marca: ya existen.' : ''}`
   // Referencias de Dani como imágenes, solo al diseñar algo nuevo (no en retoques ni en las variantes, que ya llevan dirección).
   const isNew = !resta && !variant && !review && !mobileOf && !continuar && (!doc.root.length || (/\b(dise[nñ]a|crea|haz|hazme|monta|rehaz|redise[nñ]a)/i.test(prompt) && /landing|portada|web|p[aá]gina|pantalla|home|app|panel|dashboard|onboarding|tienda/i.test(prompt)))
-  let revisado: { count: number; molde: number | null; critica: string | null; critico?: string } | null = null
+  let revisado: { count: number; molde: number | null; critica: string | null; critico?: string; sinCaptura: string[] } | null = null
   if (review) {
     // En la revisión, el kit «dm» vuelve a ir delante en lo personal: es contra lo que se mide.
     // Si el turno recreó el fondo de una carpeta de referencia, sus degradados a lo ancho no son un fallo que quitar.
     const fondos = [...folders.map((f) => f.role), ...CARPETAS.detectar(prompt).map((f) => f.papel)].includes('referencia')
     const critico = criticoPara(ia.prov)
     const rev = await reviewParts(doc as never, review.frames, prompt, { fondos: fondos || !!guia?.degradados, allow: inv ? referenceAllow(inv) : undefined, brujula: guia ?? undefined, molde: ensenaTrabajos(prompt), critico })
-    revisado = { count: rev.count, molde: rev.molde, critica: rev.critica, critico: critico?.nombre }
+    revisado = { count: rev.count, molde: rev.molde, critica: rev.critica, critico: critico?.nombre, sinCaptura: rev.sinCaptura }
     const kit = taste.kind === 'personal' ? await refParts('personal', prompt) : []
     messages.push({ role: 'user', content: [...kit, { type: 'text', text: describeDoc(doc as never, []) }, ...rev.parts] })
   }
@@ -494,7 +494,7 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
       // En la revisión, con el diseño hecho: el paso «Brújula» con lo que de verdad quedó en lugar de cada web.
       if (review && guia) await send('brujula', { fuentes: hecho(doc as never, guia) })
       // La revisión, a la vista: fallos medidos (con los del molde de trabajos) y la crítica del segundo modelo.
-      if (revisado) await send('thinking', { text: `Revisión: ${revisado.count} fallos medidos${revisado.molde !== null ? ` (${revisado.molde} del molde de trabajos, a 2560, 1440 y 390)` : ''}${revisado.critico ? (revisado.critica ? ` · crítica de las capturas de ${revisado.critico}` : ` · sin crítica de ${revisado.critico}`) : ''}\n${revisado.critica ? `${revisado.critica.trim().slice(0, 900)}\n` : ''}` })
+      if (revisado) await send('thinking', { text: `Revisión: ${revisado.count} fallos medidos${revisado.sinCaptura.length ? ` · vista sin verificar (sin captura de ${revisado.sinCaptura.join(', ')})` : ''}${revisado.molde !== null ? ` (${revisado.molde} del molde de trabajos, a 2560, 1440 y 390)` : ''}${revisado.critico ? (revisado.critica ? ` · crítica de las capturas de ${revisado.critico}` : ` · sin crítica de ${revisado.critico}`) : ''}\n${revisado.critica ? `${revisado.critica.trim().slice(0, 900)}\n` : ''}` })
       if (!review) {
         // Diseño nuevo: primero la identidad (alma), con su nota, su marca y su página; luego la web sale de ella.
         let idBrief = ''
