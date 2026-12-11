@@ -74,6 +74,8 @@ test('Recorte local: el fondo liso conectado al borde se vuelve transparente; el
   const w = 60, h = 40
   const rgb = new Uint8Array(w * h * 3).fill(230)
   for (let y = 10; y < 30; y++) for (let x = 20; x < 40; x++) { const i = (y * w + x) * 3; rgb[i] = 120; rgb[i + 1] = 60; rgb[i + 2] = 30 }
+  // Su sombra gris en el suelo, a la derecha: también es fondo.
+  for (let y = 26; y < 32; y++) for (let x = 40; x < 52; x++) rgb.fill(190, (y * w + x) * 3, (y * w + x) * 3 + 3)
   // Un hueco del color del fondo dentro del objeto: no se toca.
   for (let y = 18; y < 22; y++) for (let x = 28; x < 32; x++) rgb.fill(230, (y * w + x) * 3, (y * w + x) * 3 + 3)
   const a = mascara(rgb, w, h)
@@ -81,5 +83,6 @@ test('Recorte local: el fondo liso conectado al borde se vuelve transparente; el
   expect(a[5 * w + 50]).toBe(0)
   expect(a[15 * w + 25]).toBe(255)
   expect(a[20 * w + 30]).toBe(255)
+  expect(a[28 * w + 45]).toBe(0)
   expect(cajaAlfa(a, w, h, 0)).toEqual({ x: 20, y: 10, w: 20, h: 20 })
 })

@@ -22,7 +22,14 @@ export function mascara(rgb: Uint8Array, w: number, h: number, opts: { bajo?: nu
   const esFondo = new Uint8Array(w * h)
   const cola = new Int32Array(w * h)
   let ini = 0, fin = 0
-  const mete = (i: number) => { if (!esFondo[i] && dist[i] < alto) { esFondo[i] = 1; cola[fin++] = i } }
+  // La sombra del objeto en el fondo (gris, algo más oscura que él y unida a él) también es fondo.
+  const lf = 0.2126 * fondo[0] + 0.7152 * fondo[1] + 0.0722 * fondo[2]
+  const sombra = new Uint8Array(w * h)
+  for (let i = 0; i < w * h; i++) {
+    const r = rgb[i * 3], g = rgb[i * 3 + 1], b = rgb[i * 3 + 2], l = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    if (Math.max(r, g, b) - Math.min(r, g, b) < 16 && l < lf && lf - l < 70) sombra[i] = 1
+  }
+  const mete = (i: number) => { if (!esFondo[i] && (dist[i] < alto || sombra[i])) { esFondo[i] = 1; cola[fin++] = i } }
   for (let x = 0; x < w; x++) { mete(x); mete((h - 1) * w + x) }
   for (let y = 0; y < h; y++) { mete(y * w); mete(y * w + w - 1) }
   while (ini < fin) {
@@ -33,7 +40,7 @@ export function mascara(rgb: Uint8Array, w: number, h: number, opts: { bajo?: nu
     if (y < h - 1) mete(i + w)
   }
   const alfa = new Uint8Array(w * h)
-  for (let i = 0; i < w * h; i++) alfa[i] = !esFondo[i] ? 255 : dist[i] <= bajo ? 0 : Math.round(((dist[i] - bajo) / (alto - bajo)) * 255)
+  for (let i = 0; i < w * h; i++) alfa[i] = !esFondo[i] ? 255 : dist[i] <= bajo || sombra[i] ? 0 : Math.round(((dist[i] - bajo) / (alto - bajo)) * 255)
   return alfa
 }
 
