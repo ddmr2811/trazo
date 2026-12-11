@@ -51,22 +51,29 @@ const PROVS = leerProveedores()
 const AI_URL = PROVS[0].url
 const AI_KEY = PROVS[0].key
 const AI_MODEL = PROVS[0].modelos[0]
-/** El segundo modelo que critica las capturas en la revisión: TRAZO_CRITICA_MODEL, o el último de otro proveedor que el
- * que diseña (con Claude diseñando, Gemini). Sin otro proveedor con clave, no hay crítica. */
+/** El segundo modelo que critica las capturas en la revisión: TRAZO_CRITICA_MODEL, o los de otro proveedor que el que
+ * diseña (con Claude diseñando, Gemini: el último de la lista y, si no responde, el primero). Sin otro, no hay crítica. */
 function criticoPara(disena: Proveedor): { nombre: string; pedir: Critico } | undefined {
   const fijo = process.env.TRAZO_CRITICA_MODEL ? elegirModelo(PROVS, process.env.TRAZO_CRITICA_MODEL) : null
   const otro = PROVS.find((p) => p.id !== disena.id && p.key && p.modelos.length)
-  const pick = fijo ?? (otro ? { prov: otro, model: otro.modelos.at(-1)! } : null)
-  if (!pick?.prov.key) return undefined
-  return {
-    nombre: pick.model,
-    pedir: async (imgs, pregunta) => {
-      const res = await completar(pick.prov, { model: pick.model, max_tokens: 1500, messages: [{ role: 'user', content: [...imgs.map((url) => ({ type: 'image_url', image_url: { url } })), { type: 'text', text: pregunta }] }] }, { timeoutMs: 120_000 })
-      if (!res.ok) throw new Error(await errorDe(pick.prov, res))
-      const j = (await res.json()) as { choices?: { message?: { content?: string } }[] }
-      return j.choices?.[0]?.message?.content ?? ''
+  const lista = fijo ? [fijo] : otro ? [...new Set([otro.modelos.at(-1)!, otro.modelos[0]])].map((model) => ({ prov: otro, model })) : []
+  if (!lista.length || !lista[0].prov.key) return undefined
+  const pedirA = async (pick: (typeof lista)[number], imgs: string[], pregunta: string) => {
+    const res = await completar(pick.prov, { model: pick.model, max_tokens: 6000, messages: [{ role: 'user', content: [...imgs.map((url) => ({ type: 'image_url', image_url: { url } })), { type: 'text', text: pregunta }] }] }, { timeoutMs: 240_000 })
+    if (!res.ok) throw new Error(await errorDe(pick.prov, res))
+    const j = (await res.json()) as { choices?: { message?: { content?: string } }[] }
+    return j.choices?.[0]?.message?.content ?? ''
+  }
+  const critico = {
+    nombre: lista[0].model,
+    pedir: async (imgs: string[], pregunta: string) => {
+      for (const [i, pick] of lista.entries()) {
+        try { const t = await pedirA(pick, imgs, pregunta); critico.nombre = pick.model; return t } catch (e) { if (i === lista.length - 1) throw e; console.warn(`crítica: ${pick.model} (${(e as Error).message}); pruebo ${lista[i + 1].model}`) }
+      }
+      return ''
     },
   }
+  return critico
 }
 const AI_TIMEOUT = Number(process.env.TRAZO_AI_TIMEOUT_MS) || 60_000
 const AI_EFFORT = process.env.TRAZO_EFFORT ?? '' // vacío = normal; "high" como mucho

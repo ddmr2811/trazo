@@ -39,14 +39,20 @@
     let rectas = 0
     for (let y = 0; y < h - 1; y++) { let n = 0; for (let x = 0; x < w; x++) if (Math.abs(L[y * w + x] - L[(y + 1) * w + x]) > 8) n++; if (n >= w * 0.4) rectas++ }
     for (let x = 0; x < w - 1; x++) { let n = 0; for (let y = 0; y < h; y++) if (Math.abs(L[y * w + x] - L[y * w + x + 1]) > 8) n++; if (n >= h * 0.4) rectas++ }
+    // Planitud: vecinos con la misma luz (los fondos lisos de una interfaz; una foto, aun tratada, tiene grano o trama).
+    let plano = 0
+    for (let y = 0; y < h - 1; y++) for (let x = 0; x < w - 1; x++) { const i = y * w + x; if (Math.abs(L[i] - L[i + 1]) + Math.abs(L[i] - L[i + w]) <= 1) plano++ }
     const orden = Array.from(L).sort((a, z) => a - z)
-    return { rectas: rectas / (w + h), luz: orden[orden.length >> 1] / 255, croma: croma / (w * h) }
+    return { plano: plano / ((w - 1) * (h - 1)), rectas: rectas / (w + h), luz: orden[orden.length >> 1] / 255, croma: croma / (w * h) }
   }
 
   // ── La lista de trabajos: elementos que se repiten (3 o más), con texto y tamaño de caja ──
   const fuera = (e) => !!e.closest('header, nav, footer, [role="dialog"], [hidden]')
   const todos = [...document.body.querySelectorAll('*')].filter((e) => vis(e) && !fuera(e) && !['A', 'BUTTON', 'IMG', 'svg', 'P', 'SPAN', 'H1', 'H2', 'H3', 'H4', 'DT', 'DD', 'B', 'STRONG', 'LI'].includes(e.tagName))
-  const medidos = todos.map((e) => ({ e, b: box(e) })).filter(({ e, b }) => b.w >= 200 && b.h >= 100 && b.w <= W * 1.01 && (e.textContent || '').trim().length >= 3)
+  // Lo que cuelga directamente de la página (body, main o el frame raíz de una web exportada) son sus secciones, no
+  // trabajos: los trabajos están dentro de una sección.
+  const hondo = (e) => { let n = 0; for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) if (!a.matches('.v-desk, .v-mob')) n++; return n }
+  const medidos = todos.map((e) => ({ e, b: box(e) })).filter(({ e, b }) => hondo(e) >= 2 && b.w >= 200 && b.h >= 100 && b.w <= W * 1.01 && (e.textContent || '').trim().length >= 3)
   const visuales = (e, b) => [...e.querySelectorAll('img, picture, video, canvas, svg, div, figure, span')].filter((m) => {
     if (!vis(m) || (m.parentElement && m.parentElement.closest('svg'))) return false
     const q = box(m)

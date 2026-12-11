@@ -63,16 +63,20 @@ export async function reviewParts(doc: Doc, frames: string[], prompt: string, op
   const inside = (id: string): boolean => ids.includes(id) || (!!doc.nodes[id]?.parent && inside(doc.nodes[id].parent!))
   const found = tells(doc, prompt, opts).filter((t) => !t.id || inside(t.id))
   const parts: Part[] = []
+  // Para la crítica: hasta 5 trozos del escritorio y 3 del móvil (un modelo con visión tarda más cuantas más imágenes).
   const todas: string[] = []
   for (const id of ids) {
     try {
       const imgs = await tiles(await capture(doc, id))
-      todas.push(...imgs)
+      todas.push(...imgs.slice(0, doc.nodes[id]?.web?.mobile || (doc.nodes[id]?.w ?? 0) <= 480 ? 3 : 5))
       parts.push({ type: 'text', text: `Captura del frame «${id}» (de arriba abajo, en ${imgs.length} trozo${imgs.length > 1 ? 's' : ''}):` }, ...imgs.map((url) => ({ type: 'image_url' as const, image_url: { url } })))
     } catch { /* sin captura, la revisión sigue con los fallos medidos */ }
   }
   const molde = opts.molde ? await moldeFallos(doc, ids).catch((e) => { console.warn(`molde: sin medir (${(e as Error).message})`); return null }) : null
-  const critica = opts.critico && todas.length ? await opts.critico.pedir(todas.slice(0, 12), CRITICA(prompt, !!opts.molde)).catch((e) => { console.warn(`crítica: ${(e as Error).message}`); return null }) : null
+  const t0 = Date.now()
+  const critica = opts.critico && todas.length ? await opts.critico.pedir(todas, CRITICA(prompt, !!opts.molde)).catch((e) => { console.warn(`crítica: ${(e as Error).message}`); return null }) : null
+  if (molde) console.info(`molde: ${molde.length} fallos medidos en ${ids.length} frames`)
+  if (critica) console.info(`crítica: ${opts.critico!.nombre}, ${todas.length} capturas, ${Math.round((Date.now() - t0) / 1000)} s, ${critica.length} caracteres\n${critica.slice(0, 1500)}`)
   const lineas = [
     ...found.map((t) => `- ${RULE_NAMES[t.rule] ?? t.rule}: «${t.what}»${t.id ? ` (id ${t.id})` : ''}`),
     ...(molde ?? []).map((m) => `- ${REGLAS_MOLDE[m.fallo.rule]}: ${m.fallo.what} (frame ${m.id}, a ${m.ancho} px)`),

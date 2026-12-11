@@ -3,7 +3,7 @@
 // página; aquí van las reglas, puras. Guía: MOLDE-TRABAJOS-2026-12-11.md, apartado 4.
 import { readFileSync } from 'node:fs'
 
-export interface ImgMedida { x: number; y: number; w: number; h: number; alt: string; src: string; media: boolean; px: { rectas: number; luz: number; croma: number } | null }
+export interface ImgMedida { x: number; y: number; w: number; h: number; alt: string; src: string; media: boolean; px: { plano: number; rectas: number; luz: number; croma: number } | null }
 export interface ItemMedida { x: number; y: number; w: number; h: number; imgs: ImgMedida[]; cubierto: number; cifra: boolean }
 export interface Medida { ancho: number; items: ItemMedida[]; acentos: number[]; anidadas: number }
 export interface FalloMolde { rule: string; what: string }
@@ -26,8 +26,9 @@ export function comprobarMolde(m: Medida): FalloMolde[] {
   const out: FalloMolde[] = []
   const items = m.items
   const imgs = items.flatMap((it) => it.imgs.filter((i) => i.media))
-  // 1. Captura de web en la lista: rectas de interfaz en los píxeles o el texto de la imagen lo dice.
-  const capturas = imgs.filter((i) => (i.px && i.px.rectas >= 0.01) || INTERFAZ.test(`${i.alt} ${i.src}`))
+  // 1. Captura de web en la lista: el texto de la imagen lo dice, o sus píxeles tienen rectas de interfaz sobre fondos
+  // lisos (una foto, aunque salga una estantería o lleve trama, tiene grano y casi nada liso).
+  const capturas = imgs.filter((i) => (i.px && i.px.rectas >= 0.01 && i.px.plano >= 0.25) || INTERFAZ.test(`${i.alt} ${i.src}`))
   if (capturas.length) out.push({ rule: 'molde-captura', what: `${capturas.length} de ${imgs.length} imágenes de la lista son una interfaz${capturas[0].alt ? ` («${capturas[0].alt.slice(0, 60)}»)` : ''}` })
   // 2. Más de un acento: tonos vivos agrupados (los del mismo tono, a 15° o menos, son el mismo acento en claro y oscuro).
   const grupos: { h: number; n: number }[] = []
