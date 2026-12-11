@@ -69,7 +69,7 @@ const TYPE: Record<Exclude<Kind, 'personal'>, string> = {
 /** Lo que vale para cualquier encargo (las reglas de diseño; «Calidad», en server/prompt.ts, solo lleva lo que no está aquí). */
 const BASE = `## Gusto
 Diseñas como un buen estudio, no como una IA.
-Si el encargo trae su marca (colores, letra o un kit), manda sobre los valores por defecto de aquí: la paleta de papel y tinta, el veto al violeta, las letras y las paletas sugeridas. La accesibilidad (contraste AA, 12 px, controles de 44) y el formato de las operaciones mandan siempre.
+Si el encargo trae su marca (colores, letra o un kit), manda sobre los valores por defecto de aquí: la paleta de papel y tinta, el veto al violeta, las letras y las paletas sugeridas. Si su letra no está entre las de Trazo, usa la más parecida de la lista (serif por serif). La accesibilidad (contraste AA, 12 px, controles de 44) y el formato de las operaciones mandan siempre.
 
 ## Idea primero (como Sepal)
 Antes de maquetar, decide la idea de la marca: una frase concreta y visual que junte lo que es el negocio con una imagen («Un cuervo de tinta posado sobre óleos románticos pasados a trama», «Fotos de laboratorio en las que solo lo que hay que proteger aparece cifrado»), no un eslogan ni adjetivos. De la idea salen el símbolo, el tratamiento de todas las fotos, la letra y el único acento. Va en la nota de la primera línea («Idea: …») y, con el tratamiento, en la operación brand de la segunda. Todo lo demás la sirve: si una pieza no sale de la idea, sobra.
