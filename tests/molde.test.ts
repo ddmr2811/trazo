@@ -94,3 +94,9 @@ describe.skipIf(!DIR || !existsSync(join(DIR, 'trabajos-v12-objetos.html')))('pr
     expect(r.flatMap((x) => x.reglas)).toEqual([])
   }, 120_000)
 })
+
+test('El molde manda cuando el encargo enseña trabajos, no cuando dice que no los haya', async () => {
+  const { ensenaTrabajos } = await import('../server/molde.ts')
+  expect(ensenaTrabajos('Portfolio de un estudio con 5 trabajos')).toBe(true)
+  expect(ensenaTrabajos('Mi web personal con tres planes y contacto. Sin trabajos de clientes.')).toBe(false)
+})

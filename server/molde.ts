@@ -93,4 +93,4 @@ export async function medirHtml(fuente: { html: string } | { url: string }, anch
 }
 
 /** ¿El encargo enseña trabajos, casos o proyectos? Entonces manda el molde DG-001. */
-export const ensenaTrabajos = (prompt: string) => /\b(trabajos|casos( de [eé]xito)?|proyectos|portfolio|portafolio|porfolio)\b/i.test(prompt)
+export const ensenaTrabajos = (prompt: string) => /\b(trabajos|casos( de [eé]xito)?|proyectos|portfolio|portafolio|porfolio)\b/i.test(prompt.replace(/\b(sin|ni|nada de|no (hay|quiero|pongas)) (mis |los |sus )?(trabajos|casos|proyectos)( de clientes)?/gi, ''))
