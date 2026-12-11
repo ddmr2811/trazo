@@ -91,6 +91,11 @@ export async function ask(doc: Doc, prompt: string, selection: string[] = [], re
   return { ...r, doc: rev.doc, error: rev.error, brujula: rev.brujula ?? r.brujula, cambios: [...cambios, ...rev.cambios], mobile, reviewed: { note: rev.note, results: rev.results, before: r.doc } }
 }
 
+/** Solo la revisión automática (captura y fallos medidos) sobre unos frames ya hechos, como la que va tras generar. */
+export async function reviewOnly(doc: Doc, prompt: string, frames: string[], opts: { mode?: 'auto' | 'desde_cero' | 'mejorar_web'; reference?: string } = {}) {
+  return askOnce(doc, { prompt, doc, selection: [], history: [], review: { frames }, mode: opts.mode ?? 'auto', ...(opts.reference && { reference: opts.reference }) })
+}
+
 async function askOnce(doc: Doc, body: object): Promise<{ doc: Doc; note: string; results: string[]; error?: string; modo?: string; movil?: boolean; cortado?: boolean; cambios: Op[]; brujula?: unknown[] }> {
   const res = await fetch(`${TRAZO_URL}/api/ai`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   if (!res.ok || !res.body) return { doc, note: '', results: [], cambios: [], error: `El servidor de Trazo respondió ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}` }
@@ -133,7 +138,7 @@ async function withApp<T>(doc: Doc, fn: (page: import('playwright').Page) => Pro
 const pickFrame = (doc: Doc, frame?: string) => frame ?? doc.root.find((r) => doc.nodes[r]?.type === 'frame') ?? doc.root[0]
 
 /** PNG de un frame (por defecto, el primero de la página) a tamaño real. */
-export async function capture(doc: Doc, frame?: string): Promise<Buffer> {
+export async function capture(doc: Doc, frame?: string, opts: { blurText?: boolean } = {}): Promise<Buffer> {
   const id = pickFrame(doc, frame)
   const n = doc.nodes[id]
   if (!n) throw new Error('No hay nada que capturar')
@@ -146,6 +151,8 @@ export async function capture(doc: Doc, frame?: string): Promise<Buffer> {
     // Que terminen de cargar las fotos (o de fallar), hasta 10 s.
     await page.waitForFunction(() => [...document.querySelectorAll('.world img')].every((i) => (i as HTMLImageElement).complete), null, { timeout: 10000 }).catch(() => {})
     await page.waitForTimeout(500)
+    // Para el juez: los textos difuminados (tiene que adivinar a qué se dedica sin leer).
+    if (opts.blurText) await page.evaluate((ids) => ids.forEach((t) => { const e = document.querySelector<HTMLElement>(`.world [data-node="${CSS.escape(t)}"]`); if (e) e.style.filter = 'blur(10px)' }), Object.values(doc.nodes).filter((n) => n.type === 'text').map((n) => n.id))
     return el.screenshot({ animations: 'disabled' })
   }, { width: Math.max(1200, w + 700), height: Math.max(900, h + 200) })
 }

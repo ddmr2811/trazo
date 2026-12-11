@@ -364,3 +364,10 @@ function geometry(doc: Doc, all: TNode[], pos: (n: TNode) => { x: number; y: num
     }
   }
 }
+
+/** Recuento por regla y total. */
+export function tellCount(list: Tell[]) {
+  const by: Record<string, number> = {}
+  for (const t of list) by[t.rule] = (by[t.rule] ?? 0) + 1
+  return { total: list.length, by }
+}

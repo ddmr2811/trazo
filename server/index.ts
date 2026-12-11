@@ -104,19 +104,19 @@ const aiRequest = z.object({
 })
 
 /** Petición GET a una dirección https pública (hasta 4 redirecciones, cada una comprobada con safeUrl). */
-async function fetchPublic(raw: string, headers?: Record<string, string>): Promise<Response> {
+async function fetchPublic(raw: string, onLoop: () => Error, headers?: Record<string, string>): Promise<Response> {
   let url = await safeUrl(raw)
   for (let hop = 0; hop < 4; hop++) {
     const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15000), ...(headers && { headers }) })
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { url = await safeUrl(new URL(res.headers.get('location')!, url).toString()); continue }
     return res
   }
-  throw new Error('demasiadas redirecciones')
+  throw onLoop()
 }
 
 /** El HTML de una referencia por URL: solo https a direcciones públicas y 5 MB como mucho. */
 async function fetchRefHtml(raw: string): Promise<string> {
-  const res = await fetchPublic(raw, { 'user-agent': 'Mozilla/5.0 Trazo' }).catch((e) => { throw new RefError((e as Error).message) })
+  const res = await fetchPublic(raw, () => new RefError('demasiadas redirecciones'), { 'user-agent': 'Mozilla/5.0 Trazo' })
   if (!res.ok || !(res.headers.get('content-type') ?? '').includes('html')) throw new RefError('esa dirección no devuelve una página web')
   const buf = new Uint8Array(await res.arrayBuffer())
   if (buf.byteLength > 5 * 1024 * 1024) throw new RefError('la página es demasiado grande')
@@ -571,7 +571,7 @@ class ImgError extends Error {
 }
 /** Una imagen de fuera, por el proxy (solo direcciones públicas y 15 MB como mucho). */
 async function fetchImage(raw: string): Promise<{ buf: Uint8Array<ArrayBuffer>; type: string }> {
-  const res = await fetchPublic(raw).catch((e) => { if ((e as Error).message === 'demasiadas redirecciones') throw new ImgError('demasiadas redirecciones', 502); throw e })
+  const res = await fetchPublic(raw, () => new ImgError('demasiadas redirecciones', 502))
   const type = res.headers.get('content-type') ?? ''
   if (!res.ok || !type.startsWith('image/')) throw new ImgError('imagen no disponible', 502)
   const buf = new Uint8Array(await res.arrayBuffer())
