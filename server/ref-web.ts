@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
+import { soloPublicas } from './red.ts'
 
 /** Carpeta desde la que se pueden leer referencias locales. */
 export const REF_ROOT = resolve(process.env.TRAZO_REF_ROOT ?? 'mis-webs')
@@ -299,13 +300,8 @@ export async function referenceShots(inv: Inventory, width: 1440 | 390, safe: (u
     const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 900 }, deviceScaleFactor: width === 390 ? 1 : 0.6, isMobile: width === 390, hasTouch: width === 390, reducedMotion: 'reduce' })
     // Solo lo de la propia referencia y direcciones públicas (nada de la red interna).
     const dir = local ? realpathSync(dirname(inv.source)) : ''
-    await page.route('**/*', async (route) => {
-      const u = route.request().url()
-      if (u.startsWith('data:') || u.startsWith('blob:')) return route.continue()
-      if (u.startsWith('file://')) return decodeURIComponent(u.slice(7)).startsWith(dir + sep) || decodeURIComponent(u.slice(7)) === inv.source ? route.continue() : route.abort()
-      try { await safe(u); await route.continue() } catch { await route.abort() }
-    })
-    await page.goto(local ? `file://${inv.source}` : inv.source, { waitUntil: 'load', timeout: 20000 })
+    const ir = await soloPublicas(page, safe, { otro: (u) => u.startsWith('file://') && (decodeURIComponent(u.slice(7)).startsWith(dir + sep) || decodeURIComponent(u.slice(7)) === inv.source) })
+    await ir(page, local ? `file://${inv.source}` : inv.source, { waitUntil: 'load', timeout: 20000 })
     await page.evaluate(() => document.fonts.ready)
     await page.waitForTimeout(500)
     const n = await page.evaluate(() => [...document.querySelectorAll('header, section, footer')].filter((e) => !e.parentElement?.closest('header, section, footer') && !e.closest('[hidden]')).length)

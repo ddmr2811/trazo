@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { rutaSensible, soloPublicas } from './red.ts'
 
 const DIR = resolve(process.env.TRAZO_DATA ?? 'data', 'por-dentro')
 const DIAS = 7
@@ -34,7 +35,7 @@ export function robotsPermite(txt: string, path: string, agente = 'trazo'): bool
     } else enAgentes = false
   }
   const a = agente.toLowerCase()
-  const propio = grupos.filter((g) => g.agentes.some((x) => x !== '*' && a.includes(x)))
+  const propio = grupos.filter((g) => g.agentes.some((x) => x && x !== '*' && a.includes(x)))
   const reglas = (propio.length ? propio : grupos.filter((g) => g.agentes.includes('*'))).flatMap((g) => g.reglas)
   const casa = (pat: string) => new RegExp(`^${pat.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*').replace(/\\\$$/, '$')}`).test(path)
   let mejor: { allow: boolean; pat: string } | null = null
@@ -53,10 +54,11 @@ export interface Tramo { y0: number; y1: number; titulo: string; captura?: boole
 export interface Pagina { url: string; titulo: string; alto: number; letra: string; cabecera: Cabecera | null; etiquetas: { texto: string; y: number }[]; tramos: Tramo[]; tarjetas: Tarjeta[] }
 
 /** Las páginas interiores que vale la pena abrir: las de la lista de trabajos (cajas iguales que enlazan a páginas
- * distintas); si no hay lista, los enlaces internos más repetidos. Nunca la propia portada ni anclas o archivos. */
-export function elegirInteriores(portada: Pagina, n: number): string[] {
+ * distintas); si no hay lista, los enlaces internos más repetidos. Nunca la propia portada, anclas, archivos, rutas
+ * sensibles ni lo que `permite` (robots.txt) no deja. */
+export function elegirInteriores(portada: Pagina, n: number, permite: (u: string) => boolean = () => true): string[] {
   const home = new URL(portada.url)
-  const valida = (h: string) => { try { const u = new URL(h); return u.origin === home.origin && u.pathname !== home.pathname && !/\.(pdf|jpe?g|png|webp|svg|gif|zip|css|js|xml|txt|woff2?)$/i.test(u.pathname) } catch { return false } }
+  const valida = (h: string) => { try { const u = new URL(h); return u.origin === home.origin && u.pathname !== home.pathname && !rutaSensible(u) && permite(u.href) && !/\.(pdf|jpe?g|png|webp|svg|gif|zip|css|js|xml|txt|woff2?)$/i.test(u.pathname) } catch { return false } }
   const lista = moldeLista(portada.tarjetas)
   // Con lista de trabajos, solo sus páginas; sin ella, las de las demás cajas con enlace.
   const orden = lista ? lista.tarjetas.map((t) => t.href) : portada.tarjetas.map((t) => t.href)
@@ -311,31 +313,37 @@ export async function abrirPorDentro(url: string, deps: { safe: (u: string) => P
   const paginas = Math.min(deps.paginas ?? 7, 12)
   const maxMs = deps.maxMs ?? 150_000
   const home = new URL(url)
-  if (home.protocol !== 'https:') throw new Error('solo https')
+  // `safe` decide qué se puede abrir (en el servidor y el script: solo https públicas); se comprueba antes de nada.
+  if (rutaSensible(home)) throw new Error('ruta no permitida')
+  await deps.safe(home.href)
   const clave = createHash('sha256').update(`${home.href}:${paginas}`).digest('hex').slice(0, 16)
   const carpeta = join(DIR, clave)
   const indice = join(carpeta, 'resumen.json')
   if (existsSync(indice) && Date.now() - statSync(indice).mtimeMs < DIAS * 864e5) return JSON.parse(readFileSync(indice, 'utf8'))
 
-  let robots = (await deps.robots(`${home.origin}/robots.txt`).catch(() => null)) ?? ''
-  const permite = (u: string) => robotsPermite(robots, new URL(u).pathname + new URL(u).search)
-  if (!permite(home.href)) throw new Error('robots.txt no deja abrir esa página')
+  // robots.txt de cada dominio por el que pase (la portada puede redirigir a otro). Si no se puede leer, no se abre.
+  const robots = new Map<string, string>()
+  const permite = async (u: string) => {
+    const x = new URL(u)
+    if (!robots.has(x.origin)) robots.set(x.origin, (await deps.robots(`${x.origin}/robots.txt`).catch((e) => { throw new Error(`no se pudo leer robots.txt de ${x.host} (${(e as Error).message})`) })) ?? '')
+    return robotsPermite(robots.get(x.origin)!, x.pathname + x.search)
+  }
+  if (!(await permite(home.href))) throw new Error('robots.txt no deja abrir esa página')
   mkdirSync(carpeta, { recursive: true })
 
   const { chromium } = await import('playwright')
   const browser = await chromium.launch()
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 0.5, reducedMotion: 'reduce', userAgent: 'Mozilla/5.0 (compatible; Trazo; referencia por dentro)' })
-    // Solo direcciones públicas: nada de la red interna (cada petición, comprobada).
-    await ctx.route('**/*', async (route) => {
-      const u = route.request().url()
-      if (u.startsWith('data:') || u.startsWith('blob:')) return route.continue()
-      try { await deps.safe(u); await route.continue() } catch { await route.abort() }
-    })
+    const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, deviceScaleFactor: 0.5, reducedMotion: 'reduce', userAgent: 'Mozilla/5.0 (compatible; Trazo; referencia por dentro)' })
+    // Solo direcciones públicas y sin rutas sensibles (cada petición y cada salto de redirección, comprobados); la página
+    // principal, además, solo si su robots.txt la deja, antes de pedirla.
+    const ir = await soloPublicas(ctx, deps.safe, { antes: permite })
     const page = await ctx.newPage()
     const capturas: Captura[] = []
     const abrir = async (u: string, k: number) => {
-      await page.goto(u, { waitUntil: 'load', timeout: 25000 })
+      await ir(page, u, { waitUntil: 'load', timeout: 25000 })
+      if (rutaSensible(page.url())) throw new Error('ruta no permitida')
+      if (!(await permite(page.url()))) throw new Error('robots.txt no deja abrir esa página')
       // Bajar hasta el final para que carguen las imágenes perezosas y salten las animaciones de entrada.
       const alto = await page.evaluate(() => document.documentElement.scrollHeight)
       for (let y = 0; y < Math.min(alto, 40000); y += 700) { await page.evaluate((yy) => scrollTo(0, yy), y); await page.waitForTimeout(70) }
@@ -365,11 +373,9 @@ export async function abrirPorDentro(url: string, deps: { safe: (u: string) => P
     }
     deps.onPaso?.(`abro la portada de ${home.host}`)
     const portada = await abrir(home.href, 0)
-    // Si la portada redirige a otro dominio (ejemplo.studio → ejemplo.com), manda el robots.txt de ese.
-    const final = new URL(portada.url)
-    if (final.origin !== home.origin) robots = (await deps.robots(`${final.origin}/robots.txt`).catch(() => null)) ?? ''
-    if (!permite(final.href)) throw new Error('robots.txt no deja abrir esa página')
-    const dentro = elegirInteriores(portada, paginas).filter(permite)
+    // Si la portada redirige a otro dominio (ejemplo.studio → ejemplo.com), manda el robots.txt de ese (ya leído al abrirla).
+    const txt = robots.get(new URL(portada.url).origin) ?? 'User-agent: *\nDisallow: /'
+    const dentro = elegirInteriores(portada, paginas, (u) => robotsPermite(txt, new URL(u).pathname + new URL(u).search))
     const interiores: Pagina[] = []
     for (const [i, u] of dentro.entries()) {
       if (Date.now() - t0 > maxMs) { console.warn(`por dentro: tope de tiempo tras ${interiores.length} páginas`); break }

@@ -2,8 +2,6 @@
 // La clave solo vive aquí (.env); el navegador nunca la ve.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
-import { lookup } from 'node:dns/promises'
-import { isIP } from 'node:net'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { streamSSE } from 'hono/streaming'
@@ -34,6 +32,7 @@ import { RESTA, SISTEMA_CERRADO, borraContenido, borrables, soloQuita } from './
 import { chatear, completar, elegirModelo, errorDe, ErrorIA, leerProveedores, publico } from './proveedores.ts'
 import { cargar as cargarBrujula, guiar, hecho } from './brujula.ts'
 import { abrirPorDentro, capturaFile, clasificadorIA, inspiracionIn, porDentroBrief } from './por-dentro.ts'
+import { fetchPublic, rutaSensible, safeUrl } from './red.ts'
 import { REF_ROOT, RefError, assetDataUrl, assetFile, loadReference, referenceAllow, referenceBrief, referenceIn, referenceShots, type Inventory } from './ref-web.ts'
 
 const root = new URL('..', import.meta.url).pathname
@@ -108,17 +107,6 @@ const aiRequest = z.object({
   /** La pasada anterior se cortó por largo: seguir con lo que falte. */
   continuar: z.boolean().optional(),
 })
-
-/** Petición GET a una dirección https pública (hasta 4 redirecciones, cada una comprobada con safeUrl). */
-async function fetchPublic(raw: string, onLoop: () => Error, headers?: Record<string, string>): Promise<Response> {
-  let url = await safeUrl(raw)
-  for (let hop = 0; hop < 4; hop++) {
-    const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15000), ...(headers && { headers }) })
-    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { url = await safeUrl(new URL(res.headers.get('location')!, url).toString()); continue }
-    return res
-  }
-  throw onLoop()
-}
 
 /** El HTML de una referencia por URL: solo https a direcciones públicas y 5 MB como mucho. */
 async function fetchRefHtml(raw: string): Promise<string> {
@@ -445,9 +433,10 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
         // Abrir la referencia por dentro: portada y páginas interiores, y el molde que se repite (a la vista del turno).
         let pdText = ''
         if (porDentro) {
-          const host = new URL(porDentro).host
-          await send('thinking', { text: `Abro la referencia por dentro: ${host}…\n` })
+          let host = porDentro
           try {
+            host = new URL(porDentro).host
+            await send('thinking', { text: `Abro la referencia por dentro: ${host}…\n` })
             const pd = await abrirPorDentro(porDentro, { safe: safeCached, robots: fetchRobots, clasificar: VISION, paginas: POR_DENTRO_PAGINAS, onPaso: (t) => void send('thinking', { text: `Referencia por dentro: ${t}\n` }) })
             await send('pordentro', { fuente: pd.fuente, paginas: pd.paginas, lineas: pd.lineas, capturas: pd.capturas.map((x) => ({ label: x.label, url: `/api/por-dentro/${pd.clave}/${x.file.split('/').pop()}` })) })
             await send('thinking', { text: `Referencia por dentro: ${pd.fuente} · portada + ${pd.paginas} páginas\n` })
@@ -557,24 +546,6 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
   })
 })
 
-// Proxy de imágenes: hace que las imágenes externas sean del mismo origen (para exportar a PNG).
-function privateIp(ip: string) {
-  if (ip.includes(':')) {
-    const l = ip.toLowerCase()
-    if (l.startsWith('::ffff:')) return privateIp(l.slice(7))
-    return l === '::1' || l === '::' || l.startsWith('fc') || l.startsWith('fd') || l.startsWith('fe80')
-  }
-  const [a, b] = ip.split('.').map(Number)
-  return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224
-}
-async function safeUrl(raw: string) {
-  const u = new URL(raw)
-  if (u.protocol !== 'https:') throw new Error('solo https')
-  const host = u.hostname.replace(/^\[|\]$/g, '')
-  const addrs = isIP(host) ? [{ address: host }] : await lookup(host, { all: true })
-  if (!addrs.length || addrs.some((a) => privateIp(a.address))) throw new Error('host no permitido')
-  return u
-}
 // Importar una web por URL (Playwright en el servidor). Una a la vez: abrir un navegador pesa.
 let importing = false
 const hostOk = new Map<string, Promise<URL>>()
@@ -583,6 +554,7 @@ const safeCached = (u: string) => {
   if (!hostOk.has(host)) hostOk.set(host, safeUrl(`https://${host}/`).catch((e) => { hostOk.delete(host); throw e }))
   return hostOk.get(host)!.then(() => {
     if (!u.startsWith('https://')) throw new Error('solo https')
+    if (rutaSensible(u)) throw new Error('ruta no permitida')
     return new URL(u)
   })
 }
@@ -602,6 +574,7 @@ app.post('/api/importar-web', async (c) => {
   }
 })
 
+// Proxy de imágenes: hace que las imágenes externas sean del mismo origen (para exportar a PNG).
 class ImgError extends Error {
   status: 413 | 502
   constructor(msg: string, status: 413 | 502) { super(msg); this.status = status }

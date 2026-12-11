@@ -86,6 +86,16 @@ test('Páginas interiores: solo las de la lista de trabajos, del mismo dominio y
   expect(elegirInteriores(p, 4)).toEqual(SLUGS.slice(0, 4).map((s) => `https://estudio.example/${s}/`))
 })
 
+test('Páginas interiores: lo que robots.txt no deja o es una ruta sensible se descarta antes de recortar', () => {
+  const p = portada([...['admin', '.git', ...SLUGS].map((s) => caja(`https://estudio.example/${s}/`)), caja('https://estudio.example/copia.sql')])
+  const permite = (u: string) => robotsPermite('User-agent: *\nDisallow: /cuervo/\nDisallow: /cifra/\n', new URL(u).pathname)
+  expect(elegirInteriores(p, 2, permite)).toEqual(['https://estudio.example/dragon/', 'https://estudio.example/conserje/'])
+})
+
+test('robots.txt: un User-agent vacío no es un grupo propio de Trazo', () => {
+  expect(robotsPermite('User-agent: *\nDisallow: /\n\nUser-agent:\nDisallow:\n', '/x')).toBe(false)
+})
+
 test('Webs que se abren por dentro: la fuente de la Brújula si es una web, y la URL que el encargo da como inspiración', () => {
   expect(webDeFuente('ascii-magic.com')).toBe('https://ascii-magic.com/')
   expect(webDeFuente('uberdesigner.ai/t/dither-cards')).toBe('https://uberdesigner.ai/t/dither-cards')

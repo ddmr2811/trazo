@@ -3,6 +3,8 @@
 // las imágenes, a imagen. Cada petición que hace la página pasa por la misma comprobación que el proxy de imágenes
 // (solo http/https a direcciones públicas), para que una URL no sirva para llegar a la red interna.
 
+import { soloPublicas } from './red.ts'
+
 interface WebNode {
   id: string
   parent: string | null
@@ -117,18 +119,9 @@ export async function importWeb(url: string, safe: (u: string) => Promise<URL>) 
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Safari/537.36 Trazo' })
-    // Toda petición de la página (también redirecciones, imágenes y scripts) pasa la comprobación.
-    await page.route('**/*', async (route) => {
-      const u = route.request().url()
-      if (u.startsWith('data:') || u.startsWith('blob:')) return route.continue()
-      try {
-        await safe(u)
-        await route.continue()
-      } catch {
-        await route.abort()
-      }
-    })
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 })
+    // Toda petición de la página (también cada salto de redirección, imágenes y scripts) pasa la comprobación.
+    const ir = await soloPublicas(page, safe)
+    await ir(page, url, { waitUntil: 'domcontentloaded', timeout: 20000 })
     await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
     // Bajar hasta el final para que carguen las imágenes perezosas, y volver arriba.
     await page.evaluate(async () => {
