@@ -2,7 +2,7 @@
 import { toPng } from 'html-to-image'
 import { docSchema } from '../shared/ops.ts'
 import { getState, restore } from './store.ts'
-import { normalizeDoc, topFrame, type Doc, type TNode } from './doc.ts'
+import { normalizeDoc, topFrame, type Doc, type TNode, movilDe } from './doc.ts'
 import { bakeTreated } from './treat.ts'
 import { LOCAL_FONTS, dotsCss, googleFontsUrl, nodeTransform, pageToggle, paintCss, paintsIn } from './paint.ts'
 import { controlCss, glassRules } from './glass.ts'
@@ -100,7 +100,7 @@ function frameToHtml(doc: Doc, id: string, embedded: Record<string, string> = {}
   const css: string[] = []
   // Destinos de los enlaces del índice y alto de lo que se queda pegado arriba (para que el capítulo no quede debajo).
   // Versión móvil: otro frame de la página con web.mobile; la web exportada enseña uno u otro según el ancho.
-  const mob = doc.root.map((r) => doc.nodes[r]).find((x) => x && x.id !== id && x.type === 'frame' && x.web?.mobile && !doc.nodes[id]?.web?.mobile)?.id
+  const mob = movilDe(doc, id)
   const inFrame = (x: TNode | undefined): boolean => !!x && (x.id === id || x.id === mob || inFrame(x.parent ? doc.nodes[x.parent] : undefined))
   const nodesIn = Object.values(doc.nodes).filter((x) => inFrame(x))
   const targets = new Set(nodesIn.flatMap((x) => (x.web?.link?.startsWith('#') ? [x.web.link.slice(1)] : [])))

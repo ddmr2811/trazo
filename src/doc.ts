@@ -438,3 +438,16 @@ export function deletePage(doc: Doc, id: string): Doc {
   for (const r of p.root) d = removeNode({ ...d, root: [...d.root, r] }, r)
   return { ...d, root: d.root.filter((r) => !p.root.includes(r)), pages: pagesOf(d).filter((x) => x.id !== id) }
 }
+
+/** La versión móvil (390) de un frame de escritorio, si la hay. Con varias webs en el lienzo (variantes, experimento),
+ * la suya: la que se llama como él (« · móvil») o, si no, la más cercana a su derecha a su altura; si solo hay una, esa. */
+export function movilDe(doc: Doc, id: string): string | undefined {
+  const d = doc.nodes[id]
+  if (!d || d.web?.mobile) return undefined
+  const ms = doc.root.map((r) => doc.nodes[r]).filter((x) => x && x.id !== id && x.type === 'frame' && x.web?.mobile)
+  if (ms.length <= 1) return ms[0]?.id
+  const porNombre = ms.find((m) => m.name.startsWith(d.name))
+  if (porNombre) return porNombre.id
+  const derecha = ms.filter((m) => m.x >= d.x + d.w && Math.abs(m.y - d.y) < 200).sort((a, z) => a.x - z.x)[0]
+  return (derecha ?? ms[0]).id
+}

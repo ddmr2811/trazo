@@ -86,3 +86,12 @@ test('Recorte local: el fondo liso conectado al borde se vuelve transparente; el
   expect(a[28 * w + 45]).toBe(0)
   expect(cajaAlfa(a, w, h, 0)).toEqual({ x: 20, y: 10, w: 20, h: 20 })
 })
+
+test('Con varias webs en el lienzo, cada escritorio se exporta con su móvil (por nombre o el de su derecha), no con el primero', async () => {
+  const { applyOp, emptyDoc, movilDe } = await import('../src/doc.ts')
+  let d = { ...emptyDoc(), name: 'x' }
+  const f = (id: string, x: number, w: number, name: string, mobile = false) => { d = applyOp(d, { op: 'create', id, type: 'frame', parent: null, props: { x, y: 0, w, h: 900, name, ...(mobile && { web: { mobile: true } }) } } as never) }
+  f('a', 0, 1440, 'A · Radio'); f('a-m', 1600, 390, 'A · Radio · móvil', true)
+  f('b', 2400, 1440, 'B · Viga'); f('b-m', 4000, 390, 'otro nombre', true)
+  expect([movilDe(d, 'a'), movilDe(d, 'b'), movilDe(d, 'a-m')]).toEqual(['a-m', 'b-m', undefined])
+})
