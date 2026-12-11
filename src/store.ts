@@ -43,9 +43,15 @@ export interface Turn {
   brujula?: FuenteBrujula[]
   /** Juego de imágenes del molde de trabajos: cada objeto generado, con el modelo que lo hizo. */
   juego?: ObjetoJuego[]
+  /** Turno del modo experimento: sus conceptos y el veredicto del crítico. */
+  experimento?: Experimento
 }
 
-export interface ObjetoJuego { tipo?: 'objeto' | 'ia'; objeto: string; url?: string; modelo: string; proveedor?: string; intentos?: number; rechazos?: string[]; costeUsd?: number; error?: string }
+export interface ObjetoJuego { tipo?: 'objeto' | 'ia' | 'protagonista'; objeto: string; url?: string; modelo: string; proveedor?: string; intentos?: number; rechazos?: string[]; costeUsd?: number; error?: string }
+/** Modo experimento: los 4 conceptos del director y el veredicto del crítico. */
+export interface ConceptoExp { letra: string; frame: string; movil?: string; nombre: string; idea: string; objeto: string; titular: string; rompe: string }
+export interface VeredictoExp { frame: string; sorpresa: number; oficio: number; fallosAA: number; estado: 'vale' | 'corregir' | 'descartada'; porque: string; sinVerificar: boolean }
+export interface Experimento { modelo?: string; conceptos: ConceptoExp[]; veredictos?: VeredictoExp[]; descartados?: string[] }
 export interface FuenteBrujula { nombre: string; tipo: 'web' | 'idea'; uso?: string; toma: string; cambia: string }
 
 export type Papel = 'referencia' | 'materia_prima'

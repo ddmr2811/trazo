@@ -336,6 +336,11 @@ textarea { font: inherit; color: inherit; }
 .folder-chip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 4px 0 8px; font-size: 12px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--radius); }
 .folder-chip.materia_prima { border-color: #2e6b4a; }
 .folder-chip button { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; background: transparent; color: var(--dim); }
+.turn-experimento ol { list-style: none; margin: 6px 14px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.turn-experimento li { font-size: 12px; }
+.turn-experimento li span, .turn-experimento li p { color: var(--dim); }
+.turn-experimento li p { margin: 2px 0 0; }
+.turn-experimento li.descartada b { text-decoration: line-through; }
 .turn-juego ul { list-style: none; margin: 6px 14px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .turn-juego li { display: grid; grid-template-columns: 72px 1fr; gap: 8px; align-items: center; }
 .turn-juego img, .turn-juego .jg-vacio { width: 72px; height: 36px; object-fit: cover; border-radius: 3px; border: 1px solid var(--line-2); background: #0b0c0e; display: block; }

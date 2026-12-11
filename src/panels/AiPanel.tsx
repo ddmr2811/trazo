@@ -95,14 +95,29 @@ function TurnBlock({ turn: t, n }: { turn: Turn; n: number }) {
           </ul>
         </div>
       ) : null}
+      {t.experimento?.conceptos.length ? (
+        <div className="turn-experimento" aria-label="Modo experimento">
+          <p className="turn-note">Experimento: 4 conceptos{t.experimento.modelo ? ` de ${t.experimento.modelo}` : ''}{t.experimento.veredictos ? ' · ordenados por el crítico' : ''}</p>
+          <ol>
+            {(t.experimento.veredictos ? t.experimento.veredictos.map((v) => ({ v, c: t.experimento!.conceptos.find((c) => c.frame === v.frame) })) : t.experimento.conceptos.map((c) => ({ v: undefined, c }))).map(({ v, c }) => c && (
+              <li key={c.frame} className={v?.estado === 'descartada' ? 'descartada' : undefined}>
+                <b>{c.letra} · {c.nombre}</b>{v ? <span> · sorpresa {v.sorpresa}, oficio {v.oficio}{v.estado === 'descartada' ? ' · descartada' : ''}{v.sinVerificar ? ' · vista sin verificar' : ''}</span> : null}
+                <p>{c.idea}</p>
+                <p>Objeto: {c.objeto} · letra {c.titular} · rompe: {c.rompe}</p>
+                {v?.porque ? <p>Crítico: {v.porque}</p> : null}
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
       {t.juego?.length ? (
         <div className="turn-juego" aria-label="Juego de imágenes">
-          <p className="turn-note">{t.juego.some((o) => o.tipo === 'ia') ? 'Imágenes generadas' : 'Juego de imágenes'}: {[t.juego.filter((o) => o.tipo !== 'ia').length && `${t.juego.filter((o) => o.tipo !== 'ia').length} objetos con la misma luz`, t.juego.filter((o) => o.tipo === 'ia').length && `${t.juego.filter((o) => o.tipo === 'ia').length} visuales a medida`].filter(Boolean).join(' y ')} · {[...new Set(t.juego.map((o) => o.modelo))].join(', ')}</p>
+          <p className="turn-note">{t.juego.some((o) => o.tipo === 'ia' || o.tipo === 'protagonista') ? 'Imágenes generadas' : 'Juego de imágenes'}: {[t.juego.filter((o) => !o.tipo || o.tipo === 'objeto').length && `${t.juego.filter((o) => !o.tipo || o.tipo === 'objeto').length} objetos con la misma luz`, t.juego.filter((o) => o.tipo === 'ia').length && `${t.juego.filter((o) => o.tipo === 'ia').length} visuales a medida`, t.juego.filter((o) => o.tipo === 'protagonista').length && `${t.juego.filter((o) => o.tipo === 'protagonista').length} objetos protagonistas recortados`].filter(Boolean).join(' y ')} · {[...new Set(t.juego.map((o) => o.modelo))].join(', ')}</p>
           <ul>
             {t.juego.map((o) => (
               <li key={o.objeto}>
                 {o.url ? <img src={o.url} alt={o.objeto} /> : <span className="jg-vacio" />}
-                <p>{o.objeto.length > 90 ? `${o.objeto.slice(0, 90)}…` : o.objeto}<br /><span>{o.error ? `sin imagen: ${o.error}` : o.tipo === 'ia' ? `visual a medida · ${o.modelo}` : `${o.intentos === 1 ? 'a la primera' : `${o.intentos} intentos`}${o.rechazos?.length ? ` (${o.rechazos.join('; ')})` : ''}`}</span></p>
+                <p>{o.objeto.length > 90 ? `${o.objeto.slice(0, 90)}…` : o.objeto}<br /><span>{o.error ? `sin imagen: ${o.error}` : o.tipo === 'ia' ? `visual a medida · ${o.modelo}` : o.tipo === 'protagonista' ? `protagonista sin fondo · ${o.modelo}` : `${o.intentos === 1 ? 'a la primera' : `${o.intentos} intentos`}${o.rechazos?.length ? ` (${o.rechazos.join('; ')})` : ''}`}</span></p>
               </li>
             ))}
           </ul>

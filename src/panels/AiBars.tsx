@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Columns3, LayoutList, Square, Undo2, Wand2 } from 'lucide-react'
+import { ArrowUp, Columns3, LayoutList, Square, Undo2, Wand2, Sparkles } from 'lucide-react'
 import { commit, getState, setState, useStore, type Speed } from '../store.ts'
-import { canUndoTurn, labelOf, runAI, runVariants, stopAI, stopReplay, undoTurn } from '../agent/runner.ts'
+import { canUndoTurn, labelOf, runAI, runExperiment, runVariants, stopAI, stopReplay, undoTurn } from '../agent/runner.ts'
 import { canVary, type Doc } from '../doc.ts'
 import { FolderChips, FolderPicker } from './Carpetas.tsx'
 
@@ -88,6 +88,12 @@ export function PromptBar() {
         <button className="vary" disabled={!vary} onClick={() => { if (vary) { runVariants(vary, text); setText('') } }}
           title={vary ? 'Tres versiones del frame a la vez (lo que escribas se aplica a las tres)' : 'Selecciona un frame para pedir variantes'}>
           <Columns3 size={16} strokeWidth={1.75} /> Variantes
+        </button>
+      )}
+      {!busy && !readOnly && (
+        <button className="vary" disabled={!text.trim()} onClick={() => { runExperiment(text); setText('') }}
+          title={text.trim() ? 'Cuatro direcciones radicalmente distintas del encargo, cada una con su idea y su objeto protagonista' : 'Escribe el encargo para experimentar'}>
+          <Sparkles size={16} strokeWidth={1.75} /> Experimentar
         </button>
       )}
       {busy ? (

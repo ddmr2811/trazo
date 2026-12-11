@@ -22,6 +22,10 @@ import { ensenaTrabajos } from './molde.ts'
 import { proveedorImagenes } from './imagenes.ts'
 import { juezIA, objetoDelJuego } from './juego.ts'
 import { visualIA } from './visuales.ts'
+import { protagonista } from './recorte.ts'
+import { capture } from './headless.ts'
+import { tells } from './tells.ts'
+import { conceptos as pedirConceptos, conceptoBrief, conceptoSchema, CRITICO, enParalelo, notasSchema, ordenar, veredicto } from './experimento.ts'
 import { buildIdentity, identityBrief } from './alma.ts'
 import { identityOps } from './identidad.ts'
 import { judgeSymbols } from './logos.ts'
@@ -126,6 +130,8 @@ const aiRequest = z.object({
   resta: z.boolean().optional(),
   /** Revisión tras generar: frames nuevos que capturar y corregir en una pasada. */
   review: z.object({ frames: z.array(z.string().max(48)).min(1).max(24) }).optional(),
+  /** Una de las 4 direcciones del modo experimento (se piden en paralelo), con su concepto. */
+  experimento: z.object({ letter: z.enum(['A', 'B', 'C', 'D']), frame: z.string().max(48), concepto: conceptoSchema, otros: z.array(z.string().max(60)).max(3) }).optional(),
   /** Una de las tres variantes de un frame (se piden en paralelo). */
   variant: z
     .object({
@@ -265,6 +271,71 @@ async function chooseCandidate(q: string, cands: { title: string; about: string 
 }
 
 // Paso previo de las variantes: qué tipo de web es y 3 direcciones de arte que contrasten.
+// ───────────────────────── Modo experimento ─────────────────────────
+// El director y el crítico: Astra (TRAZO_EXPERIMENTO_MODEL, por el proxy de texto del .env) con esfuerzo alto. Maquetan
+// los agentes de siempre (el modelo de la barra), uno por concepto.
+const EXP_MODEL = process.env.TRAZO_EXPERIMENTO_MODEL || 'gpt-6.3-astra'
+async function astra(content: string | object[], sistema: string, signal?: AbortSignal): Promise<string> {
+  const res = await completar(PROVS[0], { model: EXP_MODEL, reasoning_effort: 'high', max_tokens: 12000, messages: [{ role: 'system', content: sistema }, { role: 'user', content }] }, { signal, timeoutMs: 10 * 60_000 })
+  if (!res.ok) throw new Error(await errorDe(PROVS[0], res))
+  const j = (await res.json()) as { choices?: { message?: { content?: string } }[] }
+  return j.choices?.[0]?.message?.content ?? ''
+}
+app.post('/api/experimento/conceptos', bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
+  const b = z.object({ prompt: z.string().min(3).max(4000) }).safeParse(await c.req.json().catch(() => null))
+  if (!b.success) return c.json({ error: 'Petición no válida' }, 400)
+  try {
+    const r = await pedirConceptos(b.data.prompt, (sistema, usuario) => astra(usuario, sistema))
+    if (r.conceptos.length < 4) return c.json({ error: `El director solo ha dado ${r.conceptos.length} conceptos distintos y válidos`, ...r }, 502)
+    console.info(`experimento: ${r.conceptos.map((x) => x.nombre).join(' · ')} (${r.rondas} rondas; ${r.descartados.length} descartados)`)
+    return c.json({ modelo: EXP_MODEL, ...r })
+  } catch (e) {
+    return c.json({ error: `El director (${EXP_MODEL}) no responde: ${(e as Error).message.slice(0, 300)}` }, 502)
+  }
+})
+app.post('/api/experimento/critica', bodyLimit({ maxSize: 48 * 1024 * 1024 }), async (c) => {
+  const b = z.object({
+    prompt: z.string().max(4000),
+    doc: docSchema,
+    direcciones: z.array(z.object({ frame: z.string().max(48), movil: z.string().max(48).optional(), concepto: conceptoSchema, corregida: z.boolean().optional() })).min(1).max(4),
+  }).safeParse(await c.req.json().catch(() => null))
+  if (!b.success) return c.json({ error: 'Petición no válida' }, 400)
+  const { doc, direcciones, prompt } = b.data
+  const dentro = (id: string, raices: string[]): boolean => raices.includes(id) || (!!doc.nodes[id]?.parent && dentro(doc.nodes[id].parent!, raices))
+  const fallos = tells(doc as never, prompt)
+  // Capturas de escritorio y móvil de cada dirección (2 a la vez como mucho); sin captura, esa vista queda sin verificar.
+  const capturas = await enParalelo(direcciones, 2, async (d) => {
+    const ids = [d.frame, ...(d.movil ? [d.movil] : [])]
+    const imgs: string[] = []
+    for (const id of ids) imgs.push(`data:image/png;base64,${(await capture(doc as never, id)).toString('base64')}`)
+    return imgs
+  })
+  const sinVerificar = capturas.map((x) => !x.ok)
+  const partes: object[] = []
+  direcciones.forEach((d, i) => {
+    partes.push({ type: 'text', text: `Dirección «${d.frame}» · concepto «${d.concepto.nombre}»: ${d.concepto.idea} Regla que rompe: ${d.concepto.rompe}${sinVerificar[i] ? ' (sin captura: vista sin verificar)' : ''}` })
+    const x = capturas[i]
+    if (x.ok) for (const url of x.valor) partes.push({ type: 'image_url', image_url: { url } })
+  })
+  partes.push({ type: 'text', text: 'Puntúa cada dirección.' })
+  let notas: { frame: string; sorpresa: number; oficio: number; porque: string }[] = []
+  let error: string | null = null
+  try {
+    const txt = await astra(partes, CRITICO)
+    const r = notasSchema.safeParse(JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1)))
+    if (r.success) notas = r.data.notas
+    else error = 'el crítico no devolvió notas válidas'
+  } catch (e) { error = (e as Error).message.slice(0, 300) }
+  const veredictos = ordenar(direcciones.map((d, i) => {
+    const raices = [d.frame, ...(d.movil ? [d.movil] : [])]
+    const aa = fallos.filter((t) => t.rule === 'contraste' && t.id && dentro(t.id, raices)).length
+    const n = notas.find((x) => x.frame === d.frame) ?? { sorpresa: 0, oficio: 0, porque: error ? `sin crítica (${error})` : 'sin nota' }
+    return veredicto(d.frame, n, aa, !!d.corregida, { sinVerificar: sinVerificar[i] })
+  }))
+  console.info(`experimento: crítica ${veredictos.map((v) => `${v.frame} s${v.sorpresa}/o${v.oficio} ${v.estado}`).join(' · ')}`)
+  return c.json({ modelo: EXP_MODEL, veredictos, error })
+})
+
 app.post('/api/direcciones', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
   if (!AI_KEY) return c.json({ error: 'Falta CLIPROXY_API_KEY en el .env del servidor' }, 500)
   const parsed = directionsRequest.safeParse(await c.req.json().catch(() => null))
@@ -315,7 +386,8 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
     const i = parsed.error.issues[0]
     return c.json({ error: `Petición no válida (${i?.path.join('.')}: ${i?.message})` }, 400)
   }
-  const { prompt, doc, selection, history, variant, review, folders, mode, reference, mobileOf, continuar, model, sistema, resta } = parsed.data
+  const { prompt, doc, selection, history, variant, review, folders, mode, reference, mobileOf, continuar, model, sistema, resta, experimento } = parsed.data
+  if (experimento && doc.nodes[experimento.frame]?.type !== 'frame') return c.json({ error: 'Petición no válida (experimento)' }, 400)
   if (resta && !doc.root.length) return c.json({ error: 'La pasada de resta necesita algo que quitar: el documento está vacío' }, 400)
   const ia = elegirModelo(PROVS, model)
   if (!ia) return c.json({ error: `Modelo no configurado: ${model}` }, 400)
@@ -331,7 +403,7 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
     try { inv = await loadReference(refSrc, fetchRefHtml) } catch (e) { return c.json({ error: `No se pudo leer la referencia: ${e instanceof RefError ? e.message : (e as Error).message}` }, 400) }
   }
   // La versión móvil, en otra pasada: al mejorar una web o si el encargo la pide.
-  const movil = !review && !mobileOf && !variant && (modo === 'mejorar_web' || /m[oó]vil|\b390\b|responsive|adaptad[ao] al m/i.test(prompt))
+  const movil = !review && !mobileOf && !variant && !experimento && (modo === 'mejorar_web' || /m[oó]vil|\b390\b|responsive|adaptad[ao] al m/i.test(prompt))
 
   // Estilo: el del documento (selector) o el que pida el texto. Sus reglas van con el prompt de sistema solo si está activo.
   const estilo = variant ? null : elegirEstilo(doc.style, prompt)
@@ -344,16 +416,16 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
   const extra = `${doc.name} ${variant?.tipo ?? ''}${conKit ? ' marca dm' : ''}`
   // Brújula: 2 o 3 fuentes afines al tipo de encargo (siempre las mismas para el mismo texto: la revisión las vuelve a sacar).
   const kind = detectKind(`${prompt} ${extra}`)
-  const guia = BRUJULA && !variant && !resta ? guiar(BRUJULA, prompt, kind, kind === 'personal' ? { acento: '#1D9BF0 (Azul DM del kit)', letra: 'Hanken Grotesk', radio: '2' } : { acento: 'el de la paleta del encargo', letra: letraDe(kind), radio: '2–6 (botón recto)' }, { imagenes: !!IMG }) : null
+  const guia = BRUJULA && !variant && !experimento && !resta ? guiar(BRUJULA, prompt, kind, kind === 'personal' ? { acento: '#1D9BF0 (Azul DM del kit)', letra: 'Hanken Grotesk', radio: '2' } : { acento: 'el de la paleta del encargo', letra: letraDe(kind), radio: '2–6 (botón recto)' }, { imagenes: !!IMG }) : null
   const taste = gusto(prompt, extra, { glass: estilo?.id === 'glass', apple: estilo?.id === 'apple', ref: !!inv, mobileOf: mobileOf ?? null, degradados: guia?.degradados })
   const messages: { role: string; content: string | Awaited<ReturnType<typeof refParts>> }[] = [{ role: 'system', content: [SYSTEM_PROMPT, estilo?.reglas, taste.text, guia?.text, IMG && !resta && IMG_REGLAS(IMG.modelo), sistema === 'cerrado' && SISTEMA_CERRADO(doc as never), resta && RESTA(doc as never, prompt)].filter(Boolean).join('\n\n') }]
   for (const h of history) {
     messages.push({ role: 'user', content: h.prompt }, { role: 'assistant', content: h.summary })
   }
-  const brief = variant ? `\n\n${variantBrief(doc as never, variant)}` : ''
+  const brief = variant ? `\n\n${variantBrief(doc as never, variant)}` : experimento ? `\n\n${conceptoBrief(experimento.concepto, experimento.letter, mobileOf ?? experimento.frame, experimento.otros)}` : ''
   const ask = `${describeDoc(doc as never, selection)}${brief}\n\nPetición: ${prompt}${movil ? '\n\nEn esta pasada, solo la web de escritorio (1440). La versión móvil (390) va después, en otra pasada: no la dibujes ahora.' : ''}${mobileOf ? `\n\nAhora la versión móvil (390) del frame «${mobileOf}».` : ''}${continuar ? '\n\nTu respuesta anterior se cortó por largo. Sigue en el mismo frame con lo que falte (mira el documento: lo que ya está no se repite ni se vuelve a crear), sección por sección y en orden, hasta el pie. Sin variables, páginas ni marca: ya existen.' : ''}`
   // Referencias de Dani como imágenes, solo al diseñar algo nuevo (no en retoques ni en las variantes, que ya llevan dirección).
-  const isNew = !resta && !variant && !review && !mobileOf && !continuar && (!doc.root.length || (/\b(dise[nñ]a|crea|haz|hazme|monta|rehaz|redise[nñ]a)/i.test(prompt) && /landing|portada|web|p[aá]gina|pantalla|home|app|panel|dashboard|onboarding|tienda/i.test(prompt)))
+  const isNew = !resta && !variant && !experimento && !review && !mobileOf && !continuar && (!doc.root.length || (/\b(dise[nñ]a|crea|haz|hazme|monta|rehaz|redise[nñ]a)/i.test(prompt) && /landing|portada|web|p[aá]gina|pantalla|home|app|panel|dashboard|onboarding|tienda/i.test(prompt)))
   let revisado: { count: number; molde: number | null; critica: string | null; critico?: string; sinCaptura: string[] } | null = null
   if (review) {
     // En la revisión, el kit «dm» vuelve a ir delante en lo personal: es contra lo que se mide.
@@ -455,11 +527,25 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
         // Imágenes generadas, en la imagen o en los cambios de una instancia (la tarjeta de un trabajo hecha con un componente):
         // «objeto:<…>», un objeto del juego (generado e igualado con los demás; sin proveedor, un marcador liso), e
         // «ia:<…>», un visual a medida recortado a su caja (sin proveedor, se queda sin imagen).
-        const generada = (src: unknown) => typeof src === 'string' && /^(objeto|ia):/.test(src)
+        // «protagonista:<…>», el objeto protagonista del modo experimento: generado sobre fondo liso y sin fondo (PNG con alfa).
+        const generada = (src: unknown) => typeof src === 'string' && /^(objeto|ia|protagonista):/.test(src)
         if ((r.op.op === 'create' || r.op.op === 'update') && (generada(r.op.props.src) || Object.values(r.op.props.overrides ?? {}).some((o) => generada(o.src)))) {
           const op = r.op
           const caja = { w: op.props.w ?? doc.nodes[op.id]?.w ?? 1600, h: op.props.h ?? doc.nodes[op.id]?.h ?? 900 }
           const resolver = async (src: string): Promise<string> => {
+            const prota = src.startsWith('protagonista:')
+            if (prota) {
+              const texto = src.slice(13).trim().slice(0, 600)
+              if (!IMG) return ''
+              try {
+                const o = await protagonista(texto, IMG)
+                void send('juego', { tipo: 'protagonista', objeto: texto, url: o.dataUrl, modelo: o.modelo, proveedor: o.proveedor, intentos: 1, costeUsd: 0 })
+                return o.dataUrl
+              } catch (e) {
+                void send('juego', { tipo: 'protagonista', objeto: texto, error: (e as Error).message, modelo: IMG.modelo })
+                return ''
+              }
+            }
             const ia = src.startsWith('ia:'), texto = src.slice(ia ? 3 : 7).trim().slice(0, ia ? 600 : 200)
             if (!IMG) return ia ? '' : MARCADOR
             try {

@@ -1,6 +1,6 @@
 // El agente: pide operaciones al servidor, las aplica al documento una a una y las anima.
 // Regla: el documento recibe cada cambio al momento; la animación solo cambia lo que se ve.
-import { getState, live, restore, setState, updateTurn, type Rect, type Step, type Turn, type CarpetaAbierta, type FuenteBrujula, type ObjetoJuego } from '../store.ts'
+import { getState, live, restore, setState, updateTurn, type Rect, type Step, type Turn, type CarpetaAbierta, type FuenteBrujula, type ObjetoJuego, type VeredictoExp } from '../store.ts'
 import { absBounds, absPos, applyOp, canVary, keepVariant as keepVariantDoc, newId, reparent, sortVariants, type Doc, type Op, type TNode } from '../doc.ts'
 import type { Props } from '../../shared/ops.ts'
 import { unionBounds } from '../canvas/Canvas.tsx'
@@ -28,6 +28,9 @@ interface Agent {
   frame?: string
   owned?: Set<string>
   map?: Map<string, string>
+  /** Modo experimento: puede crear su frame móvil en la raíz del lienzo (y aquí queda su id). */
+  raiz?: boolean
+  movil?: string
 }
 
 let ctrls: AbortController[] = []
@@ -205,8 +208,10 @@ function accept(a: Agent, op: Op) {
   const r = (id: string) => map.get(id) ?? id
   const not = (id: string) => skipStep(a, op, `«${id}» no es de la variante ${a.letter}`)
   if (op.op === 'create') {
-    const parent = op.parent ? r(op.parent) : a.frame
-    if (!owned.has(parent)) return not(op.parent!)
+    // En el experimento, la versión móvil de su dirección es un frame suyo en la raíz del lienzo.
+    const raiz = !op.parent && !!a.raiz && op.type === 'frame' && (op.props.w ?? 1440) <= 480
+    const parent = raiz ? null : op.parent ? r(op.parent) : a.frame!
+    if (parent !== null && !owned.has(parent)) return not(op.parent!)
     const prefix = a.letter!.toLowerCase() + '-'
     const base = op.id.toLowerCase().startsWith(prefix) ? op.id : (prefix + op.id).slice(0, 48)
     let id = base
@@ -214,6 +219,7 @@ function accept(a: Agent, op: Op) {
     map.set(op.id, id)
     owned.add(id)
     reserved.add(id)
+    if (raiz) a.movil = id
     return enqueue(a, { ...op, id, parent })
   }
   const id = r(op.id)
@@ -343,6 +349,94 @@ export async function runVariants(of: string, prompt = '') {
     if (err && !stopped && !turn()!.steps.some((st) => st.agent === a.letter && st.op.op !== 'note' && st.op.id !== a.frame)) err = await ask(a)
     if (err && !stopped) updateTurn(t.id, (x) => ({ ...x, error: [x.error, `Variante ${a.letter}: ${err}`].filter(Boolean).join(' · ') }))
   }
+  await drain()
+  finishTurn()
+}
+
+// ───────────────────────── Experimento ─────────────────────────
+
+const LETRAS_EXP = ['A', 'B', 'C', 'D'] as const
+type ConceptoSrv = { nombre: string; idea: string; objeto: { que: string; prompt: string; capa: string }; tipografia: { titular: string; texto: string; porque: string }; paleta: Record<string, string>; rompe: string; composicion: string }
+
+async function postJSON<T>(url: string, body: object): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+  const ctrl = new AbortController()
+  ctrls.push(ctrl)
+  try {
+    const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal })
+    const j = await res.json().catch(() => null)
+    return res.ok ? { ok: true, data: j as T } : { ok: false, error: j?.error ?? `El servidor respondió ${res.status}` }
+  } catch (e) { return { ok: false, error: (e as Error).message || 'Error de red' } }
+}
+
+/** Modo experimento: el mismo encargo en 4 direcciones radicalmente distintas. El director propone 4 conceptos, 4 agentes
+ * maquetan a la vez (escritorio y móvil) y el crítico puntúa sorpresa y oficio: lo que no se lee se corrige una vez y,
+ * si sigue sin leerse, se descarta. */
+export async function runExperiment(prompt: string) {
+  const s = getState()
+  if (s.aiBusy || s.embed.readOnly || !prompt.trim()) return
+  // Cuatro columnas a la derecha de todo: escritorio (1440) y, al lado, su móvil (390).
+  let x0 = 0
+  for (const id of s.doc.root) { const b = absBounds(s.doc, id); x0 = Math.max(x0, b.x + b.w + 400) }
+  x0 = Math.ceil(x0 / 8) * 8
+  const COL = 1440 + 160 + 390 + 400
+  let doc = s.doc
+  const frames = LETRAS_EXP.map((letter, i) => {
+    const id = newId(doc, `experimento-${letter.toLowerCase()}`)
+    const op: Op = { op: 'create', id, type: 'frame', parent: null, label: `Experimento ${letter}`, props: { name: `Experimento ${letter}`, x: x0 + i * COL, y: 0, w: 1440, h: 900, fill: '#ffffff', clip: true } }
+    doc = applyOp(doc, op)
+    return { letter, id, op }
+  })
+  const t = startTurn(prompt.trim(), { experimento: { conceptos: [] } })
+  if (animated()) await ensureVisible(unionBounds(doc, frames.map((f) => f.id)), false, true)
+  const list = frames.map((f) => {
+    const a = newAgent(`Experimento ${f.letter}`, false, { letter: f.letter, frame: f.id, owned: new Set([f.id]), map: new Map(), raiz: true })
+    enqueue(a, f.op)
+    a.processing?.then(() => !a.queue.length && (a.v.cursor.verb = 'piensa'))
+    return a
+  })
+  updateTurn(t.id, (x) => ({ ...x, thinking: 'El director creativo busca 4 conceptos que no se parezcan…' }))
+  const r = await postJSON<{ modelo: string; conceptos: ConceptoSrv[]; descartados: string[] }>('/api/experimento/conceptos', { prompt: t.prompt })
+  if (!r.ok || stopped) {
+    if (!r.ok) updateTurn(t.id, (x) => ({ ...x, error: r.error }))
+    await drain()
+    return finishTurn()
+  }
+  const cs = r.data.conceptos
+  const info = () => list.map((a, i) => ({ letra: a.letter!, frame: a.frame!, movil: a.movil, nombre: cs[i].nombre, idea: cs[i].idea, objeto: cs[i].objeto.que, titular: cs[i].tipografia.titular, rompe: cs[i].rompe }))
+  updateTurn(t.id, (x) => ({ ...x, note: `4 conceptos de ${r.data.modelo}`, experimento: { modelo: r.data.modelo, conceptos: info(), descartados: r.data.descartados } }))
+  list.forEach((a, i) => enqueue(a, { op: 'update', id: a.frame!, props: { name: `${a.letter} · ${cs[i].nombre}` }, label: `Concepto «${cs[i].nombre}»` }))
+  const exp = (a: Agent) => { const i = list.indexOf(a); return { letter: a.letter, frame: a.frame, concepto: cs[i], otros: cs.filter((_, j) => j !== i).map((c) => c.nombre) } }
+  const base = () => ({ prompt: t.prompt, doc: getState().doc, selection: [], history: [], ...aiBody() })
+  // Escritorio, las 4 a la vez; luego su versión móvil, las 4 a la vez.
+  const errs = await Promise.all(list.map((a) => stream(a, { ...base(), experimento: exp(a) })))
+  await drain()
+  if (!stopped) await Promise.all(list.map((a, i) => (errs[i] ? null : stream(a, { ...base(), mobileOf: a.frame, experimento: exp(a) }))))
+  await drain()
+  list.forEach((a, i) => errs[i] && updateTurn(t.id, (x) => ({ ...x, error: [x.error, `Experimento ${a.letter}: ${errs[i]}`].filter(Boolean).join(' · ') })))
+  // El crítico: sorpresa y oficio. Lo que no pasa el oficio se corrige una vez y se vuelve a puntuar.
+  const critica = (corregidas: Set<string>) => postJSON<{ veredictos: VeredictoExp[] }>('/api/experimento/critica', {
+    prompt: t.prompt, doc: getState().doc, direcciones: list.map((a, i) => ({ frame: a.frame, ...(a.movil && { movil: a.movil }), concepto: cs[i], corregida: corregidas.has(a.frame!) })),
+  })
+  if (stopped) { await drain(); return finishTurn() }
+  updateTurn(t.id, (x) => ({ ...x, thinking: 'El crítico puntúa sorpresa y oficio…', experimento: { ...x.experimento!, conceptos: info() } }))
+  let v = await critica(new Set())
+  const corregir = v.ok ? list.filter((a) => v.ok && v.data.veredictos.find((x) => x.frame === a.frame)?.estado === 'corregir') : []
+  if (corregir.length && !stopped) {
+    updateTurn(t.id, (x) => ({ ...x, thinking: `Corrijo el oficio de ${corregir.map((a) => a.letter).join(', ')}…` }))
+    await Promise.all(corregir.map((a) => stream(a, { ...base(), prompt: `${t.prompt}
+
+Corrige solo el oficio de esta dirección sin perder su idea ni su objeto: contraste AA en claro y en oscuro, nada que se pise o se corte salvo el objeto con el titular, jerarquía clara.`, review: { frames: [a.frame!, ...(a.movil ? [a.movil] : [])] }, experimento: exp(a) })))
+    await drain()
+    v = await critica(new Set(corregir.map((a) => a.frame!)))
+  }
+  if (v.ok) {
+    const vs = v.data.veredictos
+    updateTurn(t.id, (x) => ({ ...x, experimento: { ...x.experimento!, conceptos: info(), veredictos: vs } }))
+    for (const x of vs) {
+      const a = list.find((y) => y.frame === x.frame)
+      if (a && x.estado === 'descartada') enqueue(a, { op: 'update', id: a.frame!, props: { name: `${a.letter} · descartada (oficio ${x.oficio})` }, label: 'Descartada por oficio' })
+    }
+  } else updateTurn(t.id, (x) => ({ ...x, error: [x.error, `Crítico: ${v.ok ? '' : v.error}`].filter(Boolean).join(' · ') }))
   await drain()
   finishTurn()
 }

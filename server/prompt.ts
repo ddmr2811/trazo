@@ -77,7 +77,7 @@ function round(n: number) {
 /** Versión compacta del documento para el contexto del modelo. */
 /** Una imagen incrustada, como la ve la IA: un objeto del juego de imágenes con su «objeto:…» (para repetirlo igual en
  * la versión móvil o en la revisión) y el resto, «(imagen pegada)». */
-const srcCorto = (s: string) => { if (!s.startsWith('data:')) return s; const m = /;(objeto|ia)=([^;,]+)/.exec(s); return m ? `${m[1]}:${decodeURIComponent(m[2])}` : '(imagen pegada)' }
+const srcCorto = (s: string) => { if (!s.startsWith('data:')) return s; const m = /;(objeto|ia|protagonista)=([^;,]+)/.exec(s); return m ? `${m[1]}:${decodeURIComponent(m[2])}` : '(imagen pegada)' }
 
 export function describeDoc(doc: Doc, selection: string[]): string {
   const lines: string[] = []
