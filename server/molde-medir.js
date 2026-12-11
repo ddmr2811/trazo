@@ -71,12 +71,16 @@
   const grupos = new Map()
   for (const m of medidos) { const k = clave(m.e, m.b); grupos.set(k, [...(grupos.get(k) || []), m]) }
   let lista = []
-  for (const g of grupos.values()) {
-    const ext = g.filter((m) => !g.some((o) => o !== m && o.e.contains(m.e)))
+  for (const [k, g] of grupos) {
+    // Por clase, los de fuera (un trabajo puede llevar dentro piezas con otra clase); por medidas (una web exportada, sin
+    // clases propias), los de dentro: la lista tiene el mismo ancho que sus trabajos y los contiene.
+    const ext = k.includes('|') ? g.filter((m) => !g.some((o) => o !== m && m.e.contains(o.e))) : g.filter((m) => !g.some((o) => o !== m && o.e.contains(m.e)))
     if (ext.length < 3) continue
     if (!ext.every((m) => m.e.querySelector('h1, h2, h3, h4, a, button, [data-name]'))) continue
-    const area = ext.reduce((s, m) => s + m.b.w * m.b.h, 0)
-    if (!lista.length || area > lista.reduce((s, m) => s + m.b.w * m.b.h, 0)) lista = ext
+    // La lista de trabajos: la de más elementos con imagen; a igualdad, la de más elementos y luego la de más área.
+    const nota = (g) => [g.filter((m) => visuales(m.e, m.b).length).length, g.length, g.reduce((s, m) => s + m.b.w * m.b.h, 0)]
+    const [a1, a2, a3] = nota(ext), [b1, b2, b3] = lista.length ? nota(lista) : [-1, -1, -1]
+    if (a1 > b1 || (a1 === b1 && (a2 > b2 || (a2 === b2 && a3 > b3)))) lista = ext
   }
 
   const items = []

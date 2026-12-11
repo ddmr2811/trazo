@@ -77,6 +77,10 @@ function round(n: number) {
 }
 
 /** Versión compacta del documento para el contexto del modelo. */
+/** Una imagen incrustada, como la ve la IA: un objeto del juego de imágenes con su «objeto:…» (para repetirlo igual en
+ * la versión móvil o en la revisión) y el resto, «(imagen pegada)». */
+const srcCorto = (s: string) => (s.startsWith('data:') ? (/;objeto=([^;,]+)/.exec(s) ? `objeto:${decodeURIComponent(/;objeto=([^;,]+)/.exec(s)![1])}` : '(imagen pegada)') : s)
+
 export function describeDoc(doc: Doc, selection: string[]): string {
   const lines: string[] = []
   const walk = (id: string, depth: number) => {
@@ -95,8 +99,10 @@ export function describeDoc(doc: Doc, selection: string[]): string {
     if (n.hidden) o.hidden = true
     if (n.shadow) o.shadow = n.shadow
     if (n.type === 'text') Object.assign(o, { text: n.text, fontSize: n.fontSize, fontWeight: n.fontWeight, fontFamily: n.fontFamily, align: n.align })
-    if (n.type === 'image') o.src = n.src.startsWith('data:') ? '(imagen pegada)' : n.src
+    if (n.type === 'image') o.src = srcCorto(n.src)
     for (const k of ['layout', 'sizeW', 'sizeH', 'rotation', 'flipX', 'flipY', 'fills', 'group', 'main', 'set', 'variantProps', 'instanceOf', 'overrides', 'slot', 'bind', 'themeMode', 'ref', 'web'] as const) if (n[k] && n[k] !== 'fixed') o[k] = n[k]
+    // Las imágenes de los cambios de una instancia, igual de cortas (una imagen incrustada no se repite entera).
+    if (n.overrides) o.overrides = Object.fromEntries(Object.entries(n.overrides).map(([k, v]) => [k, typeof v.src === 'string' ? { ...v, src: srcCorto(v.src) } : v]))
     lines.push('  '.repeat(depth) + JSON.stringify(o))
     n.children.forEach((c) => walk(c, depth + 1))
   }

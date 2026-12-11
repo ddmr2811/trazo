@@ -271,7 +271,7 @@ ${p ? `- Principios: ${p}.\n` : ''}${claves.length ? `- Lo que la define: ${clav
   const guiaMolde = molde ? b.guiaMd?.(molde.fuente) : null
   if (molde) text += `\n\n### ${molde.ref} · ${molde.que}: manda en la lista de trabajos (mecanismo, no aspecto)
 ${guiaMolde ? moldeDeGuia(guiaMolde) : `- ${molde.guia}`}
-${opts.imagenes ? '- Cada objeto va como una imagen con "src":"objeto:<el objeto en español, concreto: qué es, material y forma, uno solo>" (Trazo lo genera con la receta del juego y lo iguala con los demás), en la misma caja 2:1 de todos, con la placa del nombre encima. Nunca una foto de banco ni una captura de la web.' : '- Mientras Trazo no tenga un generador de imágenes, en el sitio de cada objeto va un MARCADOR LISO del mismo tono en todos (un rect sin foto, del color del fondo del juego), con la placa del nombre encima: nunca una foto de banco ni una captura de la web.'} Las capturas, si hacen falta, dentro de cada caso y en un marco propio.`
+${opts.imagenes ? '- Cada objeto va como una imagen con "src":"objeto:<el objeto en español, concreto: qué es, material y forma, uno solo>" (Trazo lo genera con la receta del juego y lo iguala con los demás), en la misma caja 2:1 de todos, con la placa del nombre encima. En la versión móvil y en la revisión, el mismo objeto: copia su «objeto:…» tal cual. Nunca una foto de banco ni una captura de la web.' : '- Mientras Trazo no tenga un generador de imágenes, en el sitio de cada objeto va un MARCADOR LISO del mismo tono en todos (un rect sin foto, del color del fondo del juego), con la placa del nombre encima: nunca una foto de banco ni una captura de la web.'} Las capturas, si hacen falta, dentro de cada caso y en un marco propio.`
   return {
     text,
     fuentes,

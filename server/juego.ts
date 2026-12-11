@@ -128,7 +128,7 @@ export interface Objeto { objeto: string; dataUrl: string; modelo: string; prove
 
 /** Un objeto del juego: genera con la receta, iguala y rechaza lo que desentone (hasta `intentos` veces). Con caché. */
 export async function objetoDelJuego(objeto: string, prov: ProveedorImg, juez: Juez | null, intentos = 3): Promise<Objeto> {
-  const clave = createHash('sha256').update(`${prov.id}:${prov.modelo}:${receta(objeto)}:v2`).digest('hex').slice(0, 16)
+  const clave = createHash('sha256').update(`${prov.id}:${prov.modelo}:${receta(objeto)}:v3`).digest('hex').slice(0, 16)
   const meta = join(DIR, `${clave}.json`)
   if (existsSync(meta)) return JSON.parse(readFileSync(meta, 'utf8'))
   mkdirSync(DIR, { recursive: true })
@@ -143,7 +143,7 @@ export async function objetoDelJuego(objeto: string, prov: ProveedorImg, juez: J
     if (fallos.length) writeFileSync(join(DIR, `${clave}-rechazo-${i}.jpg`), p.jpeg)
     if (fallos.length && i < intentos) { rechazos.push(`intento ${i}: ${[...new Set(fallos)].join(', ')}`); continue }
     if (fallos.length) rechazos.push(`intento ${i}: ${[...new Set(fallos)].join(', ')} (se queda: sin más intentos)`)
-    const r: Objeto = { objeto, dataUrl: `data:image/jpeg;base64,${p.jpeg.toString('base64')}`, modelo: img.modelo, proveedor: img.proveedor, costeUsd: coste, intentos: i, rechazos, antes: p.antes, despues: p.despues, ms }
+    const r: Objeto = { objeto, dataUrl: `data:image/jpeg;objeto=${encodeURIComponent(objeto)};base64,${p.jpeg.toString('base64')}`, modelo: img.modelo, proveedor: img.proveedor, costeUsd: coste, intentos: i, rechazos, antes: p.antes, despues: p.despues, ms }
     writeFileSync(join(DIR, `${clave}.jpg`), p.jpeg)
     writeFileSync(meta, JSON.stringify(r))
     return r
