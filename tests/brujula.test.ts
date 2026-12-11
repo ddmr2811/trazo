@@ -73,3 +73,16 @@ test('Anticalco: la letra de marca de una web elegida falla (un documento import
 test('Anticalco: una imagen de una idea «solo inspiración» incrustada falla', async () => {
   expect(reglas(await doc(2, 'Geist', 'https://ejemplo.com/trama/fondo.png'))).toContain('inspiracion')
 })
+
+test('Encargo que enseña trabajos: entra el molde con su guía (mecanismo, receta y comprobaciones), sin la historia', () => {
+  const dir = new URL('./fixtures/brujula-molde', import.meta.url).pathname
+  const b = cargar({ brujula: `${dir}/BRUJULA.md` })!
+  const g = guiar(b, 'Portfolio de un estudio con 5 trabajos', 'service', PROPIO)!
+  expect(g.fuentes.map((f) => f.nombre)).toContain('MD-01 Molde de trabajos')
+  expect(g.text).toContain('Cada trabajo con un objeto propio, nunca con la captura de su web.')
+  expect(g.text).toContain('La misma luz en todas.')
+  expect(g.text).toContain('¿Hay más de un color de acento? Fallo.')
+  expect(g.text).not.toContain('once versiones rechazadas')
+  // Sin trabajos en el encargo, el molde no manda.
+  expect(guiar(b, 'Landing de una cafetería', 'service', PROPIO)?.fuentes.map((f) => f.nombre) ?? []).not.toContain('MD-01 Molde de trabajos')
+})

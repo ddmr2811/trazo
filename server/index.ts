@@ -17,7 +17,8 @@ import { icon, resolveIcon, searchIcons } from './icons.ts'
 import { importWeb } from './web.ts'
 import { detectKind, directionsTaste, gusto, letraDe } from './gusto.ts'
 import { moodRefs, pickRefs, refParts } from './referencias.ts'
-import { reviewParts } from './revision.ts'
+import { reviewParts, type Critico } from './revision.ts'
+import { ensenaTrabajos } from './molde.ts'
 import { buildIdentity, identityBrief } from './alma.ts'
 import { identityOps } from './identidad.ts'
 import { judgeSymbols } from './logos.ts'
@@ -31,7 +32,7 @@ import { ESTILOS, elegirEstilo } from './estilos/index.ts'
 import { COMPONENTS } from '../shared/components/index.ts'
 import { sinTilde } from '../shared/nombre.ts'
 import { RESTA, SISTEMA_CERRADO, borraContenido, borrables, soloQuita } from './pasadas.ts'
-import { chatear, completar, elegirModelo, errorDe, ErrorIA, leerProveedores, publico } from './proveedores.ts'
+import { chatear, completar, elegirModelo, errorDe, ErrorIA, leerProveedores, publico, type Proveedor } from './proveedores.ts'
 import { cargar as cargarBrujula, guiar, hecho } from './brujula.ts'
 import { REF_ROOT, RefError, assetDataUrl, assetFile, loadReference, referenceAllow, referenceBrief, referenceIn, referenceShots, type Inventory } from './ref-web.ts'
 
@@ -42,12 +43,31 @@ const BRUJULA = cargarBrujula()
 
 const HOST = process.env.HOST ?? '127.0.0.1'
 const PORT = Number(process.env.PORT ?? 8810)
+// La revisión captura los frames abriendo esta misma app (server/headless.ts): por defecto, este servidor.
+process.env.TRAZO_URL ??= `http://127.0.0.1:${PORT}`
 // Proveedores de IA (server/proveedores.ts): Claude por defecto y Gemini si el .env lo trae. Los pasos internos (fotos,
 // direcciones, identidad, símbolos) siguen con el modelo de Claude por defecto.
 const PROVS = leerProveedores()
 const AI_URL = PROVS[0].url
 const AI_KEY = PROVS[0].key
 const AI_MODEL = PROVS[0].modelos[0]
+/** El segundo modelo que critica las capturas en la revisión: TRAZO_CRITICA_MODEL, o el último de otro proveedor que el
+ * que diseña (con Claude diseñando, Gemini). Sin otro proveedor con clave, no hay crítica. */
+function criticoPara(disena: Proveedor): { nombre: string; pedir: Critico } | undefined {
+  const fijo = process.env.TRAZO_CRITICA_MODEL ? elegirModelo(PROVS, process.env.TRAZO_CRITICA_MODEL) : null
+  const otro = PROVS.find((p) => p.id !== disena.id && p.key && p.modelos.length)
+  const pick = fijo ?? (otro ? { prov: otro, model: otro.modelos.at(-1)! } : null)
+  if (!pick?.prov.key) return undefined
+  return {
+    nombre: pick.model,
+    pedir: async (imgs, pregunta) => {
+      const res = await completar(pick.prov, { model: pick.model, max_tokens: 1500, messages: [{ role: 'user', content: [...imgs.map((url) => ({ type: 'image_url', image_url: { url } })), { type: 'text', text: pregunta }] }] }, { timeoutMs: 120_000 })
+      if (!res.ok) throw new Error(await errorDe(pick.prov, res))
+      const j = (await res.json()) as { choices?: { message?: { content?: string } }[] }
+      return j.choices?.[0]?.message?.content ?? ''
+    },
+  }
+}
 const AI_TIMEOUT = Number(process.env.TRAZO_AI_TIMEOUT_MS) || 60_000
 const AI_EFFORT = process.env.TRAZO_EFFORT ?? '' // vacío = normal; "high" como mucho
 if (AI_EFFORT && !['low', 'medium', 'high'].includes(AI_EFFORT)) throw new Error('TRAZO_EFFORT: solo low, medium o high')
@@ -307,11 +327,14 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
   const ask = `${describeDoc(doc as never, selection)}${brief}\n\nPetición: ${prompt}${movil ? '\n\nEn esta pasada, solo la web de escritorio (1440). La versión móvil (390) va después, en otra pasada: no la dibujes ahora.' : ''}${mobileOf ? `\n\nAhora la versión móvil (390) del frame «${mobileOf}».` : ''}${continuar ? '\n\nTu respuesta anterior se cortó por largo. Sigue en el mismo frame con lo que falte (mira el documento: lo que ya está no se repite ni se vuelve a crear), sección por sección y en orden, hasta el pie. Sin variables, páginas ni marca: ya existen.' : ''}`
   // Referencias de Dani como imágenes, solo al diseñar algo nuevo (no en retoques ni en las variantes, que ya llevan dirección).
   const isNew = !resta && !variant && !review && !mobileOf && !continuar && (!doc.root.length || (/\b(dise[nñ]a|crea|haz|hazme|monta|rehaz|redise[nñ]a)/i.test(prompt) && /landing|portada|web|p[aá]gina|pantalla|home|app|panel|dashboard|onboarding|tienda/i.test(prompt)))
+  let revisado: { count: number; molde: number | null; critica: string | null; critico?: string } | null = null
   if (review) {
     // En la revisión, el kit «dm» vuelve a ir delante en lo personal: es contra lo que se mide.
     // Si el turno recreó el fondo de una carpeta de referencia, sus degradados a lo ancho no son un fallo que quitar.
     const fondos = [...folders.map((f) => f.role), ...CARPETAS.detectar(prompt).map((f) => f.papel)].includes('referencia')
-    const rev = await reviewParts(doc as never, review.frames, prompt, { fondos: fondos || !!guia?.degradados, allow: inv ? referenceAllow(inv) : undefined, brujula: guia ?? undefined })
+    const critico = criticoPara(ia.prov)
+    const rev = await reviewParts(doc as never, review.frames, prompt, { fondos: fondos || !!guia?.degradados, allow: inv ? referenceAllow(inv) : undefined, brujula: guia ?? undefined, molde: ensenaTrabajos(prompt), critico })
+    revisado = { count: rev.count, molde: rev.molde, critica: rev.critica, critico: critico?.nombre }
     const kit = taste.kind === 'personal' ? await refParts('personal', prompt) : []
     messages.push({ role: 'user', content: [...kit, { type: 'text', text: describeDoc(doc as never, []) }, ...rev.parts] })
   }
@@ -402,6 +425,8 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
     try {
       // En la revisión, con el diseño hecho: el paso «Brújula» con lo que de verdad quedó en lugar de cada web.
       if (review && guia) await send('brujula', { fuentes: hecho(doc as never, guia) })
+      // La revisión, a la vista: fallos medidos (con los del molde de trabajos) y la crítica del segundo modelo.
+      if (revisado) await send('thinking', { text: `Revisión: ${revisado.count} fallos medidos${revisado.molde !== null ? ` (${revisado.molde} del molde de trabajos, a 2560, 1440 y 390)` : ''}${revisado.critico ? (revisado.critica ? ` · crítica de las capturas de ${revisado.critico}` : ` · sin crítica de ${revisado.critico}`) : ''}\n${revisado.critica ? `${revisado.critica.trim().slice(0, 900)}\n` : ''}` })
       if (!review) {
         // Diseño nuevo: primero la identidad (alma), con su nota, su marca y su página; luego la web sale de ella.
         let idBrief = ''

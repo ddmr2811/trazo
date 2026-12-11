@@ -10,7 +10,8 @@ import { resolveIcon } from './icons.ts'
 import { resolvePhotos } from './photos.ts'
 import { limpiaOp } from './ortografia.ts'
 
-const TRAZO_URL = (process.env.TRAZO_URL ?? 'http://127.0.0.1:8810').replace(/\/$/, '')
+/** La dirección del servidor de Trazo, leída al usarla (el propio servidor la fija con su puerto al arrancar). */
+const trazoUrl = () => (process.env.TRAZO_URL ?? 'http://127.0.0.1:8810').replace(/\/$/, '')
 
 export function load(file: string): Doc {
   if (!existsSync(file)) throw new Error(`No existe ${file} (créalo con «nuevo»)`)
@@ -97,7 +98,7 @@ export async function reviewOnly(doc: Doc, prompt: string, frames: string[], opt
 }
 
 async function askOnce(doc: Doc, body: object): Promise<{ doc: Doc; note: string; results: string[]; error?: string; modo?: string; movil?: boolean; cortado?: boolean; cambios: Op[]; brujula?: unknown[] }> {
-  const res = await fetch(`${TRAZO_URL}/api/ai`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const res = await fetch(`${trazoUrl()}/api/ai`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   if (!res.ok || !res.body) return { doc, note: '', results: [], cambios: [], error: `El servidor de Trazo respondió ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}` }
   const text = await res.text()
   const ops: Op[] = []
@@ -126,7 +127,7 @@ async function withApp<T>(doc: Doc, fn: (page: import('playwright').Page) => Pro
   try {
     const page = await browser.newPage({ viewport: size })
     await page.addInitScript((d) => { if (!sessionStorage.getItem('x')) { localStorage.clear(); localStorage.setItem('trazo.doc', d); localStorage.setItem('trazo.speed', 'instant'); sessionStorage.setItem('x', '1') } }, JSON.stringify(doc))
-    await page.goto(`${TRAZO_URL}/?debug`)
+    await page.goto(`${trazoUrl()}/?debug`)
     await page.waitForFunction(() => 'document' in window && (window as unknown as { __trazo?: unknown }).__trazo, null, { timeout: 15000 })
     await page.evaluate(() => document.fonts.ready)
     return await fn(page)

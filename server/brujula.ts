@@ -4,7 +4,8 @@
 // falla si el resultado lleva a la vez el acento, la letra y el radio de una misma web, o una letra de marca o de pago.
 // Sin las variables no hace nada: Trazo funciona como siempre.
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
-import { join, sep } from 'node:path'
+import { basename, dirname, join, sep } from 'node:path'
+import { ensenaTrabajos } from './molde.ts'
 import type { Kind } from './gusto.ts'
 import type { Doc, TNode } from '../shared/ops.ts'
 
@@ -176,7 +177,26 @@ export function cargar(rutas: { brujula?: string; designDir?: string } = { bruju
     const t = leer(f)
     return t ? parseDesign(marca, t) : null
   }
-  return { brujula: md ? parseBrujula(md) : { prefs: [], mapa: {}, ideas: [] }, design }
+  // Guías de una idea (un .md junto a la brújula, como MOLDE-TRABAJOS-…md): solo de esa carpeta.
+  const bdir = md && rutas.brujula ? realpathSync(dirname(rutas.brujula)) : null
+  const guiaMd = (fuente: string): string | null => {
+    const f = fuente.replace(/`/g, '').trim()
+    if (!bdir || !/\.md$/i.test(f)) return null
+    const file = join(bdir, basename(f))
+    try { if (!realpathSync(file).startsWith(bdir + sep)) return null } catch { return null }
+    return leer(file)
+  }
+  return { brujula: md ? parseBrujula(md) : { prefs: [], mapa: {}, ideas: [] }, design, guiaMd }
+}
+
+/** De una guía de molde en Markdown: el mecanismo, la receta de imágenes y las comprobaciones (sin la historia). */
+export function moldeDeGuia(md: string): string {
+  const secciones = md.split(/\n(?=## )/)
+  const toma = (re: RegExp) => secciones.find((x) => re.test(x.split('\n')[0]))?.trim() ?? ''
+  const comprobaciones = toma(/rechazos|comprobaci/i).split('\n').filter((l) => /^- /.test(l)).join('\n')
+  // Sin la historia de cada versión («En la v12 falló…»): solo la regla.
+  const sinHistoria = (t: string) => t.replace(/\s*\([^)]*`[^`]*\/[^`]*`[^)]*\)/g, '').split('\n').map((l) => l.split(/(?<=\.)\s+/).filter((f) => !/\bv\d{1,2}\b/i.test(f)).join(' ')).join('\n')
+  return sinHistoria([toma(/mecanismo/i), toma(/receta|im[aá]genes/i), comprobaciones && `Comprobaciones (se miden tras generar, a 2560, 1440 y 390):\n${comprobaciones}`].filter(Boolean).join('\n\n'))
 }
 
 /** Con el diseño hecho: qué quedó en lugar del acento, la letra y el radio de cada web (para el paso «Brújula»). */
@@ -216,6 +236,9 @@ export function guiar(b: NonNullable<ReturnType<typeof cargar>>, prompt: string,
     .sort((a, z) => z.s - a.s || a.i - z.i)
     .slice(0, webs.length >= 2 ? 1 : 2)
     .map((x) => x.x)
+  // Encargo que enseña trabajos, casos o proyectos: entra la idea del molde de trabajos (con su guía), aunque no puntúe.
+  const molde = ensenaTrabajos(prompt) ? b.brujula.ideas.find((x) => /molde de trabajos|ense[nñ]ar cada trabajo/i.test(`${x.que} ${x.guia}`)) : undefined
+  if (molde && !ideas.includes(molde)) ideas.push(molde)
   if (!webs.length && !ideas.length) return null
 
   const inspira = (u: string) => /inspiraci/i.test(u)
@@ -239,11 +262,16 @@ ${p ? `- Principios: ${p}.\n` : ''}${claves.length ? `- Lo que la define: ${clav
   }
   for (const x of ideas) {
     // De una idea «solo inspiración» va solo hacia dónde guía: ni su fuente ni sus imágenes.
-    parts.push(`### ${x.ref} · ${x.que} (idea, ${inspira(x.uso) ? 'solo inspiración' : 'uso libre'})\n- Hacia dónde guía: ${x.guia}${!inspira(x.uso) && x.fuente ? `\n- Fuente: ${x.fuente}` : ''}`)
+    if (x !== molde) parts.push(`### ${x.ref} · ${x.que} (idea, ${inspira(x.uso) ? 'solo inspiración' : 'uso libre'})\n- Hacia dónde guía: ${x.guia}${!inspira(x.uso) && x.fuente ? `\n- Fuente: ${x.fuente}` : ''}`)
     fuentes.push({ nombre: `${x.ref} ${x.que}`, tipo: 'idea', uso: x.uso, toma: x.guia, cambia: inspira(x.uso) ? 'a nuestra manera, sin su código ni sus imágenes' : 'el patrón, con la paleta y la letra del encargo' })
   }
   let text = parts.join('\n\n')
   if (text.length > TOPE) text = `${text.slice(0, TOPE).replace(/\n[^\n]*$/, '')}\n…`
+  // El molde va entero (después del tope): es la regla de la lista de trabajos, no una idea más.
+  const guiaMolde = molde ? b.guiaMd?.(molde.fuente) : null
+  if (molde) text += `\n\n### ${molde.ref} · ${molde.que}: manda en la lista de trabajos (mecanismo, no aspecto)
+${guiaMolde ? moldeDeGuia(guiaMolde) : `- ${molde.guia}`}
+- Mientras Trazo no tenga un generador de imágenes, en el sitio de cada objeto va un MARCADOR LISO del mismo tono en todos (un rect sin foto, del color del fondo del juego), con la placa del nombre encima: nunca una foto de banco ni una captura de la web. Las capturas, si hacen falta, dentro de cada caso y en un marco propio.`
   return {
     text,
     fuentes,
