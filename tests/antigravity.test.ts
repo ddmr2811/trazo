@@ -1,21 +1,56 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { argsCaja, imagenDeSesion, permiso } from '../server/antigravity.ts'
+import { argsCaja, imagenDeSesion, permiso, proveedorAntigravity } from '../server/antigravity.ts'
 import { proveedorImagenes } from '../server/imagenes.ts'
 
 const OPCIONES = [{ optionId: 'si', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }]
 
-test('Antigravity: solo se aprueba el subagente de imágenes y leer; un comando o una escritura, no', () => {
-  expect(permiso({ kind: 'other', rawInput: { TypeName: 'image-generator' } }, OPCIONES)).toBe('si')
-  expect(permiso({ kind: 'read', rawInput: { Path: '/x.jpg' } }, OPCIONES)).toBe('si')
-  expect(permiso({ kind: 'execute', rawInput: { CommandLine: 'cat ~/.trazo-antigravity/token' } }, OPCIONES)).toBe('no')
-  expect(permiso({ kind: 'edit', rawInput: { Path: '/etc/hosts' } }, OPCIONES)).toBe('no')
-  expect(permiso({ kind: 'other', rawInput: { TypeName: 'browser' } }, OPCIONES)).toBe('no')
+test('Antigravity: se aprueba el subagente de imágenes y leer una imagen de su carpeta brain; nada más', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agy-sesion-'))
+  try {
+    const brain = join(dir, 'trazo-acp', 'brain'), ses = join(brain, 's1')
+    mkdirSync(ses, { recursive: true })
+    writeFileSync(join(ses, 'llave.jpg'), 'x'); writeFileSync(join(ses, 'notas.md'), 'x')
+    writeFileSync(join(dir, 'trazo-acp', 'antigravity-oauth-token'), 'SECRETO'); writeFileSync(join(dir, 'fuera.jpg'), 'x')
+    symlinkSync(join(dir, 'trazo-acp', 'antigravity-oauth-token'), join(ses, 'trampa.jpg'))
+    const lee = (Path: string) => permiso({ kind: 'read', rawInput: { Path } }, OPCIONES, brain)
+    expect(permiso({ kind: 'other', rawInput: { TypeName: 'image-generator' } }, OPCIONES, brain)).toBe('si')
+    expect(lee(join(ses, 'llave.jpg'))).toBe('si')
+    // La sesión de Google, el entorno del proceso, una imagen fuera de brain, «..», un enlace con nombre de imagen y lo que no es imagen: no.
+    expect(lee(join(dir, 'trazo-acp', 'antigravity-oauth-token'))).toBe('no')
+    expect(lee('/proc/self/environ')).toBe('no')
+    expect(lee(join(ses, '..', '..', '..', 'fuera.jpg'))).toBe('no')
+    expect(lee(join(ses, 'trampa.jpg'))).toBe('no')
+    expect(lee(join(ses, 'notas.md'))).toBe('no')
+    expect(permiso({ kind: 'read', locations: [{ path: join(dir, 'trazo-acp', 'antigravity-oauth-token') }] }, OPCIONES, brain)).toBe('no')
+    expect(permiso({ kind: 'read', rawInput: { Path: join(ses, 'llave.jpg') } }, OPCIONES)).toBe('no')
+    expect(permiso({ kind: 'execute', rawInput: { CommandLine: 'cat ~/.trazo-antigravity/token' } }, OPCIONES, brain)).toBe('no')
+    expect(permiso({ kind: 'edit', rawInput: { Path: '/etc/hosts' } }, OPCIONES, brain)).toBe('no')
+    expect(permiso({ kind: 'other', rawInput: { TypeName: 'browser' } }, OPCIONES, brain)).toBe('no')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 })
+
+test('Si Antigravity muere sin leer su entrada, la imagen falla (y pasa al siguiente proveedor) sin tumbar el servidor', async () => {
+  const d = mkdtempSync(join(tmpdir(), 'agy-falso-'))
+  try {
+    // Un «antigravity» falso que cierra su entrada nada más arrancar y se va.
+    const bin = join(d, 'antigravity')
+    writeFileSync(bin, '#!/bin/sh\nexec 0<&-\nsleep 0.3\n'); chmodSync(bin, 0o755)
+    const prov = proveedorAntigravity({ TRAZO_AGY_BIN: bin, TRAZO_AGY_DIR: d, TRAZO_AGY_CAJA: '0' })!
+    const sueltos: unknown[] = []
+    const atrapa = (e: unknown) => sueltos.push(e)
+    process.on('uncaughtException', atrapa)
+    try {
+      for (let i = 0; i < 5; i++) await expect(prov.generar('una llave')).rejects.toThrow(/antigravity/)
+      await new Promise((r) => setTimeout(r, 300))
+    } finally { process.off('uncaughtException', atrapa) }
+    expect(sueltos).toEqual([])
+  } finally { rmSync(d, { recursive: true, force: true }) }
+}, 30_000)
 
 test('La imagen de la sesión: la más reciente de su carpeta, y nada que no sea imagen', () => {
   const d = mkdtempSync(join(tmpdir(), 'agy-'))
