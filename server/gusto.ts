@@ -66,8 +66,8 @@ const TYPE: Record<Exclude<Kind, 'personal'>, string> = {
   app: '«Geist» o «Instrument Sans» para la interfaz (13–15 px); «Funnel Display» solo para la marca; «Geist Mono» para cifras y código.',
 }
 
-/** Lo que vale para cualquier encargo (manda sobre la sección «Calidad»). */
-const BASE = `## Gusto (manda sobre «Calidad»)
+/** Lo que vale para cualquier encargo (las reglas de diseño; «Calidad», en server/prompt.ts, solo lleva lo que no está aquí). */
+const BASE = `## Gusto
 Diseñas como un buen estudio, no como una IA.
 
 ## Idea primero (como Sepal)
