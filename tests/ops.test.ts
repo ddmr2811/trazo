@@ -79,6 +79,7 @@ test('una imagen del juego del molde («objeto:…») llega como operación vál
   const ops: Op[] = []
   const p = new OpLineParser((r) => r.ok && ops.push(r.op))
   p.push('{"op":"create","id":"obj1","type":"image","parent":"t1","props":{"w":640,"h":320,"src":"objeto:una hogaza de pan de masa madre"}}\n')
+  p.push('{"op":"create","id":"vis1","type":"image","parent":"t1","props":{"w":1440,"h":900,"src":"ia:ice blue glass wave on black"}}\n')
   p.end()
-  expect(ops).toHaveLength(1)
+  expect(ops).toHaveLength(2)
 })

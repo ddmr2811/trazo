@@ -21,6 +21,7 @@ import { reviewParts, type Critico } from './revision.ts'
 import { ensenaTrabajos } from './molde.ts'
 import { proveedorImagenes } from './imagenes.ts'
 import { juezIA, objetoDelJuego } from './juego.ts'
+import { visualIA } from './visuales.ts'
 import { buildIdentity, identityBrief } from './alma.ts'
 import { identityOps } from './identidad.ts'
 import { judgeSymbols } from './logos.ts'
@@ -64,6 +65,11 @@ const JUEZ = (() => {
   const pick = fijo ?? (otro ? { prov: otro, model: otro.modelos[0] } : null)
   return pick?.prov.key ? juezIA((b) => completar(pick.prov, b, { timeoutMs: 60_000 }), pick.model) : null
 })()
+/** Lo que la IA sabe de las imágenes generadas cuando hay proveedor. */
+const IMG_REGLAS = (modelo: string) => `## Imágenes generadas (${modelo})
+- Para un visual a medida que no está en un banco de fotos (el fondo editorial de una portada, la imagen de una sección de valor, un objeto de marca como un chip, una pieza de cristal o un material), usa "src":"ia:<descripción en inglés: qué se ve, materiales, luz y la paleta del encargo con sus hex>". Trazo lo genera y lo recorta a su caja. Sin texto, letras, logotipos ni interfaces dentro.
+- Como mucho 4 visuales ia: distintos por web (lo demás, fotos con foto: o nada). En la versión móvil y en la revisión, el mismo visual: copia su «ia:…» tal cual.
+- Si la web tiene claro y oscuro, el visual de la portada va dos veces en la misma caja y posición: uno con "web":{"mode":"dark"} descrito en oscuro y otro con "web":{"mode":"light"} descrito en claro.`
 /** Un marcador liso 2:1 del tono del juego (sin generador de imágenes). */
 const MARCADOR = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640"><rect width="1280" height="640" fill="#0B0C0E"/></svg>').toString('base64')}`
 
@@ -340,7 +346,7 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
   const kind = detectKind(`${prompt} ${extra}`)
   const guia = BRUJULA && !variant && !resta ? guiar(BRUJULA, prompt, kind, kind === 'personal' ? { acento: '#1D9BF0 (Azul DM del kit)', letra: 'Hanken Grotesk', radio: '2' } : { acento: 'el de la paleta del encargo', letra: letraDe(kind), radio: '2–6 (botón recto)' }, { imagenes: !!IMG }) : null
   const taste = gusto(prompt, extra, { glass: estilo?.id === 'glass', apple: estilo?.id === 'apple', ref: !!inv, mobileOf: mobileOf ?? null, degradados: guia?.degradados })
-  const messages: { role: string; content: string | Awaited<ReturnType<typeof refParts>> }[] = [{ role: 'system', content: [SYSTEM_PROMPT, estilo?.reglas, taste.text, guia?.text, sistema === 'cerrado' && SISTEMA_CERRADO(doc as never), resta && RESTA(doc as never, prompt)].filter(Boolean).join('\n\n') }]
+  const messages: { role: string; content: string | Awaited<ReturnType<typeof refParts>> }[] = [{ role: 'system', content: [SYSTEM_PROMPT, estilo?.reglas, taste.text, guia?.text, IMG && !resta && IMG_REGLAS(IMG.modelo), sistema === 'cerrado' && SISTEMA_CERRADO(doc as never), resta && RESTA(doc as never, prompt)].filter(Boolean).join('\n\n') }]
   for (const h of history) {
     messages.push({ role: 'user', content: h.prompt }, { role: 'assistant', content: h.summary })
   }
@@ -438,26 +444,34 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
           for (const op of dmMark(r.op.id, r.op.parent ?? null, r.op.props, r.op.label)) later(() => send('op', op))
           return
         }
-        // «objeto:<…>»: un objeto del juego de imágenes (generado e igualado con los demás), en la imagen o en los cambios
-        // de una instancia (la tarjeta de un trabajo hecha con un componente); sin proveedor, un marcador liso.
-        if ((r.op.op === 'create' || r.op.op === 'update') && (String(r.op.props.src ?? '').startsWith('objeto:') || Object.values(r.op.props.overrides ?? {}).some((o) => String(o.src ?? '').startsWith('objeto:')))) {
+        // Imágenes generadas, en la imagen o en los cambios de una instancia (la tarjeta de un trabajo hecha con un componente):
+        // «objeto:<…>», un objeto del juego (generado e igualado con los demás; sin proveedor, un marcador liso), e
+        // «ia:<…>», un visual a medida recortado a su caja (sin proveedor, se queda sin imagen).
+        const generada = (src: unknown) => typeof src === 'string' && /^(objeto|ia):/.test(src)
+        if ((r.op.op === 'create' || r.op.op === 'update') && (generada(r.op.props.src) || Object.values(r.op.props.overrides ?? {}).some((o) => generada(o.src)))) {
           const op = r.op
+          const caja = { w: op.props.w ?? doc.nodes[op.id]?.w ?? 1600, h: op.props.h ?? doc.nodes[op.id]?.h ?? 900 }
           const resolver = async (src: string): Promise<string> => {
-            const objeto = src.slice(7).trim().slice(0, 200)
-            if (!IMG) return MARCADOR
+            const ia = src.startsWith('ia:'), texto = src.slice(ia ? 3 : 7).trim().slice(0, ia ? 600 : 200)
+            if (!IMG) return ia ? '' : MARCADOR
             try {
-              const o = await objetoDelJuego(objeto, IMG, JUEZ)
-              void send('juego', { objeto, url: o.dataUrl, modelo: o.modelo, proveedor: o.proveedor, intentos: o.intentos, rechazos: o.rechazos, costeUsd: o.costeUsd })
+              if (ia) {
+                const v = await visualIA(texto, caja.w / Math.max(1, caja.h), IMG)
+                void send('juego', { tipo: 'ia', objeto: texto, url: v.dataUrl, modelo: v.modelo, proveedor: v.proveedor, intentos: 1, costeUsd: v.costeUsd })
+                return v.dataUrl
+              }
+              const o = await objetoDelJuego(texto, IMG, JUEZ)
+              void send('juego', { tipo: 'objeto', objeto: texto, url: o.dataUrl, modelo: o.modelo, proveedor: o.proveedor, intentos: o.intentos, rechazos: o.rechazos, costeUsd: o.costeUsd })
               return o.dataUrl
             } catch (e) {
-              void send('juego', { objeto, error: (e as Error).message, modelo: IMG.modelo })
-              return MARCADOR
+              void send('juego', { tipo: ia ? 'ia' : 'objeto', objeto: texto, error: (e as Error).message, modelo: IMG.modelo })
+              return ia ? '' : MARCADOR
             }
           }
           const ready = (async (): Promise<Op> => {
             const props = { ...op.props }
-            if (typeof props.src === 'string' && props.src.startsWith('objeto:')) Object.assign(props, { src: await resolver(props.src), rawImage: true })
-            if (props.overrides) props.overrides = Object.fromEntries(await Promise.all(Object.entries(props.overrides).map(async ([k, o]) => [k, typeof o.src === 'string' && o.src.startsWith('objeto:') ? { ...o, src: await resolver(o.src), rawImage: true } : o])))
+            if (generada(props.src)) Object.assign(props, { src: await resolver(props.src!), rawImage: true })
+            if (props.overrides) props.overrides = Object.fromEntries(await Promise.all(Object.entries(props.overrides).map(async ([k, o]) => [k, generada(o.src) ? { ...o, src: await resolver(o.src as string), rawImage: true } : o])))
             return { ...op, props } as Op
           })()
           later(async () => send('op', await ready))

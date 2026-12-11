@@ -45,7 +45,7 @@ export interface Turn {
   juego?: ObjetoJuego[]
 }
 
-export interface ObjetoJuego { objeto: string; url?: string; modelo: string; proveedor?: string; intentos?: number; rechazos?: string[]; costeUsd?: number; error?: string }
+export interface ObjetoJuego { tipo?: 'objeto' | 'ia'; objeto: string; url?: string; modelo: string; proveedor?: string; intentos?: number; rechazos?: string[]; costeUsd?: number; error?: string }
 export interface FuenteBrujula { nombre: string; tipo: 'web' | 'idea'; uso?: string; toma: string; cambia: string }
 
 export type Papel = 'referencia' | 'materia_prima'

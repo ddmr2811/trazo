@@ -79,7 +79,7 @@ export function igualar(gray: Uint8Array, semilla: number, opts: { objetivo?: nu
 
 // ───────────────────────── ffmpeg ─────────────────────────
 
-function ffmpeg(args: string[], input: Buffer): Promise<Buffer> {
+export function ffmpeg(args: string[], input: Buffer): Promise<Buffer> {
   return new Promise((ok, ko) => {
     const p = spawn('ffmpeg', ['-v', 'error', ...args])
     const out: Buffer[] = []

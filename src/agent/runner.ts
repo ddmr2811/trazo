@@ -184,7 +184,7 @@ async function stream(a: Agent, body: object): Promise<string | null> {
         updateTurn(turnId, (x) => ({ ...x, brujula: fuentes }))
       } else if (event === 'juego') {
         const o = data as ObjetoJuego
-        updateTurn(turnId, (x) => ({ ...x, juego: [...(x.juego ?? []).filter((j) => j.objeto !== o.objeto), o] }))
+        updateTurn(turnId, (x) => ({ ...x, juego: [...(x.juego ?? []).filter((j) => j.objeto !== o.objeto || j.tipo !== o.tipo), o] }))
       } else if (event === 'error') error = (data as { message: string }).message
     })
   } catch (e) {
