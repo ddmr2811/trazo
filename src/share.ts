@@ -3,6 +3,7 @@ import { toJpeg } from 'html-to-image'
 import { getState, restore, setState, VIEWER } from './store.ts'
 import { normalizeDoc, pagesOf, type Doc } from './doc.ts'
 import { zoomToFit } from './keys.ts'
+import { download, safeName } from './io.ts'
 
 /** Sube una copia del documento y devuelve el enlace de solo lectura (con todas sus páginas). */
 export async function shareLink(): Promise<string> {
@@ -73,12 +74,7 @@ export async function exportPdf() {
     const size = await new Promise<{ w: number; h: number }>((ok) => { const i = new Image(); i.onload = () => ok({ w: i.naturalWidth, h: i.naturalHeight }); i.src = url })
     pages.push({ w: n.w, h: n.h, jpg, pw: size.w, ph: size.h })
   }
-  const blob = pdf(pages)
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob)
-  a.download = `${s.doc.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'trazo'}.pdf`
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  download(`${safeName(s.doc.name)}.pdf`, pdf(pages))
 }
 
 function pdf(pages: { w: number; h: number; jpg: Uint8Array; pw: number; ph: number }[]): Blob {

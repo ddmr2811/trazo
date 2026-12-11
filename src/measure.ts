@@ -22,8 +22,8 @@ export function installMeasure() {
 export function relayoutWhenFontsLoad() {
   const again = () => {
     const s = getState()
-    const d = relayout({ ...s.doc })
-    if (JSON.stringify(d.nodes) !== JSON.stringify(s.doc.nodes)) {
+    const d = relayout(s.doc)
+    if (d !== s.doc) {
       window.dispatchEvent(new CustomEvent('trazo:relayout', { detail: { from: s.doc, to: d } }))
       restore({ doc: d })
     }

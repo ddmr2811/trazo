@@ -6,7 +6,7 @@ import { syncDesign } from './components.ts'
 
 export { relayout }
 
-export type { Doc, TNode, Op, Props, NodeType }
+export type { Doc, TNode, Op, NodeType }
 
 export const emptyDoc = (): Doc => ({ format: 'trazo', version: 2, name: 'Sin título', nodes: {}, root: [] })
 
@@ -330,7 +330,7 @@ export function sortVariants(doc: Doc, of: string): Doc {
 type ComponentOp = Extract<Op, { op: 'component' }>
 
 /** Borde inferior del hijo más bajo de un frame (para apilar debajo). */
-export function stackBottom(doc: Doc, parent: string) {
+function stackBottom(doc: Doc, parent: string) {
   return Math.max(0, ...(doc.nodes[parent]?.children ?? []).map((c) => doc.nodes[c].y + doc.nodes[c].h))
 }
 
@@ -354,7 +354,7 @@ function insertSpecs(doc: Doc, specs: NodeSpec[], parent: string, index?: number
 }
 
 /** Rehace un componente en su sitio con sus datos guardados; lo que hay debajo se desplaza si cambia de alto. */
-export function rebuildComponent(doc: Doc, id: string, start?: number): Doc {
+function rebuildComponent(doc: Doc, id: string, start?: number): Doc {
   const n = doc.nodes[id]
   const comp = n?.component ? COMPONENTS[n.component] : undefined
   if (!n || !comp || !n.parent) return doc

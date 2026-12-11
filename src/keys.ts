@@ -6,6 +6,7 @@ import { exportPng, openDoc, saveDoc } from './io.ts'
 import { embedSave } from './embed.ts'
 import { alignSelection, autoLayoutSelection, createComponent, detachSelection, distributeSelection, flipSelection, groupSelection, importSvgText, ungroupSelection } from './commands.ts'
 import { finishPen } from './vector.ts'
+import { present } from './share.ts'
 
 const TOOLS: Record<string, Tool> = { v: 'select', f: 'frame', a: 'frame', r: 'rect', o: 'ellipse', t: 'text', h: 'hand', k: 'scale', p: 'pen' }
 const CLIP_TAG = 'trazo/nodes:'
@@ -78,7 +79,7 @@ function restack(dir: 1 | -1, toEnd: boolean) {
 }
 
 /** Centro del lienzo visible en coordenadas del mundo. */
-function viewCenter() {
+export function viewCenter() {
   const { w, h } = canvasSize()
   const c = getState().camera
   return { x: (w / 2 - c.x) / c.z, y: (h / 2 - c.y) / c.z }
@@ -117,7 +118,7 @@ export function installKeys() {
     const k = e.key.toLowerCase()
     if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return }
     if (mod && k === 'y') { e.preventDefault(); redo(); return }
-    if (mod && e.altKey && e.key === 'Enter') { e.preventDefault(); import('./share.ts').then((m) => m.present(0)); return }
+    if (mod && e.altKey && e.key === 'Enter') { e.preventDefault(); present(0); return }
     if (mod && k === 'p') { e.preventDefault(); setState({ palette: 'commands' }); return }
     if (mod && k === 'f') { e.preventDefault(); setState({ palette: 'find' }); return }
     if (mod && e.altKey && k === 'k') { e.preventDefault(); createComponent(); return }

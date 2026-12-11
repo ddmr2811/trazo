@@ -8,7 +8,7 @@ import { join, sep } from 'node:path'
 import type { Kind } from './gusto.ts'
 import type { Doc, TNode } from '../shared/ops.ts'
 
-export interface Idea { ref: string; que: string; guia: string; webs: string; uso: string; fuente: string; seccion: string }
+interface Idea { ref: string; que: string; guia: string; webs: string; uso: string; fuente: string; seccion: string }
 export interface Brujula { prefs: string[]; mapa: Partial<Record<Kind, string[]>>; ideas: Idea[] }
 /** Lo que no se puede llevar a la vez de una web real (y sus letras, que pueden ser de marca o de pago). */
 export interface Calco { marca: string; acento: string | null; letras: string[]; radio: number | null }
@@ -160,7 +160,7 @@ function limpio(s: string, d: Design) {
 const LIBRES = /^(inter|geist|geist mono|hanken grotesk|doto trazo|host grotesk|instrument sans|funnel display|bricolage grotesque|familjen grotesk|schibsted grotesk|literata|newsreader|ibm plex.*|roboto.*|manrope|dm sans|dm mono|space grotesk|space mono|jetbrains mono|source (sans|serif|code).*|noto .*|open sans|lato|montserrat|poppins|work sans|fraunces|playfair display|general sans|satoshi|cabinet grotesk|clash display|switzer|outfit|plus jakarta sans|figtree|onest|unbounded|syne|archivo.*|public sans|karla|rubik|nunito.*|merriweather|lora|eb garamond|inconsolata|fira (sans|code|mono)|ubuntu.*|system-ui|sans-serif|serif|monospace)$/i
 /** De pago o de sistema conocidas (además de las propias de cada DESIGN.md). */
 const DE_PAGO = ['SF Pro', 'SF Pro Display', 'SF Pro Text', 'SF Mono', 'GT Walsheim', 'TWK Lausanne', 'Circular', 'Söhne', 'Graphik', 'Proxima Nova', 'Helvetica Neue', 'Helvetica', 'Avenir', 'Avenir Next', 'Futura', 'Gotham', 'Akzidenz-Grotesk', 'Neue Haas Grotesk', 'Suisse Intl', 'Aeonik', 'Founders Grotesk']
-export const esLibre = (f: string) => LIBRES.test(f.trim())
+const esLibre = (f: string) => LIBRES.test(f.trim())
 
 function leer(file: string): string | null { try { return readFileSync(file, 'utf8') } catch { return null } }
 

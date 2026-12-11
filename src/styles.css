@@ -62,7 +62,6 @@ button:disabled { cursor: default; opacity: 0.35; }
 .panel { background: var(--panel); min-height: 0; display: flex; flex-direction: column; }
 .panel.left { border-right: 1px solid var(--line); }
 .panel.right { border-left: 1px solid var(--line); }
-.panel-head { height: 40px; flex: none; display: flex; align-items: center; padding: 0 14px; font-weight: 600; border-bottom: 1px solid var(--line); }
 .layers { flex: 1; overflow: auto; padding: 4px 0; }
 .empty { padding: 14px; color: var(--faint); }
 .layer { position: relative; display: flex; align-items: center; gap: 8px; height: 30px; padding-right: 6px; cursor: default; user-select: none; }
@@ -120,7 +119,6 @@ button:disabled { cursor: default; opacity: 0.35; }
 .box { position: absolute; pointer-events: none; }
 .box.sel { box-shadow: 0 0 0 1px var(--accent); }
 .box.hover { box-shadow: 0 0 0 1.5px var(--accent); }
-.box.highlight { box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px #2456f533; }
 .handle { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; background: #fff; border: 1.5px solid var(--accent); border-radius: 1px; pointer-events: auto; }
 .size-tag { position: absolute; transform: translateX(-50%); padding: 1px 6px; background: var(--accent); color: #fff; font-size: 11px; border-radius: 3px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .guide { position: absolute; background: var(--accent); }
@@ -192,8 +190,7 @@ button:disabled { cursor: default; opacity: 0.35; }
 .turn-head { display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; }
 .turn-n { font-weight: 600; }
 .turn-meta { flex: 1; color: var(--dim); }
-.turn-prompt { margin: 6px 14px 0; color: var(--text); }
-.turn-prompt { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.turn-prompt { margin: 6px 14px 0; color: var(--text); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .turn-note { margin: 6px 14px 0; color: var(--dim); }
 .turn-error { display: flex; gap: 6px; align-items: flex-start; margin: 8px 14px 0; color: #ff8a7a; }
 .turn-error svg { flex: none; margin-top: 2px; }
@@ -256,7 +253,6 @@ textarea { font: inherit; color: inherit; }
 .var-name input { min-width: 0; width: 100%; height: 28px; border: 0; background: transparent; outline: none; font-size: 12px; color: var(--text); }
 .add-vars { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .add-vars .btn { flex: 1; min-width: 70px; }
-.layer.main .layer-icon, .layer.inst .layer-icon { color: #c9a7ff; }
 .comp-info { margin: 0 0 8px; font-size: 12px; color: var(--dim); }
 .comp-info b { color: #c9a7ff; font-weight: 500; }
 .bind { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
@@ -359,7 +355,7 @@ textarea { font: inherit; color: inherit; }
 .model-sys { flex: none; padding: 1px 6px; border: 1px solid var(--line-2); border-radius: 3px; color: var(--dim); font-size: 12px; }
 .model-btn.on .model-sys { color: #9db4ff; border-color: #9db4ff66; }
 .model-pop { width: 300px; display: flex; flex-direction: column; gap: 6px; }
-.model-pop .menu-item span { display: flex; flex-direction: column; gap: 2px; }
+.model-pop .menu-item span, .mode-pop .menu-item span { display: flex; flex-direction: column; gap: 2px; }
 .model-pop .menu-item small { color: var(--dim); font-size: 12px; }
 .pop-head { margin: 6px 10px 2px; color: var(--dim); font-size: 12px; }
 /* En una pantalla estrecha la barra no se sale: sin el nombre del documento, y herramientas y acciones se desplazan en su hueco. */
@@ -372,7 +368,6 @@ textarea { font: inherit; color: inherit; }
   .topbar .popover { position: fixed; top: 50px; left: 8px; right: 8px; width: auto; min-width: 0; max-height: calc(100vh - 60px); overflow: auto; }
   .topbar .model-pop { width: auto; }
 }
-.mode-pop .menu-item span { display: flex; flex-direction: column; gap: 2px; }
 .mode-pop .menu-item small { color: var(--dim); font-size: 11px; }
 .mode-pop .menu-item:hover small { color: #fffc; }
 .mode-ref { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px 4px; color: var(--dim); font-size: 12px; }

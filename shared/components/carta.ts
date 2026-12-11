@@ -9,7 +9,7 @@ export const PALETTE = { paper: '#FFF9E8', ink: '#302718', accent: '#783C2E', do
 export type Palette = typeof PALETTE
 
 /** Ninguna lista pasa de aquí: si una sección tiene más, se parte en dos capítulos con el mismo título. */
-export const MAX_ROWS = 17
+const MAX_ROWS = 17
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 const paletteSchema = z.object({ paper: hex, ink: hex, accent: hex, dots: hex, soft: hex }).partial()
@@ -23,14 +23,14 @@ const dishSchema = z.object({
 })
 const sectionSchema = z.object({ title: z.string().trim().min(1).max(60), items: z.array(dishSchema).min(1).max(120) })
 const photo = z.string().max(4000).regex(/^(https:\/\/|data:image\/|foto:)/)
-export const chapterSchema = z.object({
+const chapterSchema = z.object({
   sections: z.array(sectionSchema).min(1).max(5),
   photos: z.array(photo).max(3).default([]),
   photoFirst: z.boolean().default(false),
   palette: paletteSchema.optional(),
 })
-export type ChapterData = z.infer<typeof chapterSchema>
-export const indexSchema = z.object({
+type ChapterData = z.infer<typeof chapterSchema>
+const indexSchema = z.object({
   items: z.array(z.object({ label: z.string().trim().min(1).max(40), target: z.string().regex(/^[A-Za-z0-9_-]{1,48}$/) })).min(1).max(12),
   palette: paletteSchema.optional(),
 })
@@ -46,13 +46,13 @@ const GAP = 8
 const MIN_DOTS = 24
 
 const money = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' })
-export const formatPrice = (p: number | null | undefined) => (p == null ? '—' : money.format(p).replace(/ /g, ' '))
+const formatPrice = (p: number | null | undefined) => (p == null ? '—' : money.format(p).replace(/ /g, ' '))
 
 /** Línea base aproximada de una línea de texto (proporción de Geist). */
 const baseline = (top: number, lh: number, size: number) => top + lh / 2 + size * 0.35
 
 /** Retícula: escritorio (2 columnas) o móvil (1), según el ancho de la página. */
-export function grid(pageW: number) {
+function grid(pageW: number) {
   const mobile = pageW < 768
   const w = mobile ? pageW : Math.min(pageW, 1268)
   const content = mobile ? Math.round(pageW * 0.89) : w - 128
@@ -110,7 +110,7 @@ export function dishRow(id: string, parent: string, dish: DishData, w: number, m
 }
 
 /** Parte las secciones de más de 17 platos en capítulos seguidos con el mismo título. */
-export function splitChapter(d: ChapterData): ChapterData[] {
+function splitChapter(d: ChapterData): ChapterData[] {
   if (d.sections.every((s) => s.items.length <= MAX_ROWS)) return [d]
   const out: ChapterData['sections'][] = [[]]
   for (const s of d.sections) {
@@ -248,7 +248,7 @@ export const chapter: Component = {
 }
 
 /** Numeración correlativa por toda la carta: rehace los capítulos cuya numeración ya no cuadra. */
-export function renumber(doc: Doc, page: string, rebuild: (doc: Doc, id: string, start: number) => Doc): Doc {
+function renumber(doc: Doc, page: string, rebuild: (doc: Doc, id: string, start: number) => Doc): Doc {
   let n = 1
   const chapters: string[] = []
   const walk = (id: string) => {

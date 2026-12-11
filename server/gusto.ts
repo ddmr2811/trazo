@@ -1,6 +1,5 @@
-// Capa de gusto: las skills de diseño de dev-cx53 (design-taste-frontend, unslop-ui, frontend/TASTE.md,
-// web-design-guidelines y fixing-accessibility) destiladas en bloques cortos que se añaden al prompt según el
-// encargo, con paletas y parejas de letra de la biblioteca de tasteskill. Para lo personal de Dani manda el kit «dm».
+// Capa de gusto: reglas de diseño destiladas en bloques cortos que se añaden al prompt según el encargo, con paletas
+// y parejas de letra opcionales de ~/.claude/skills/design-taste-frontend/library. Para lo personal de Dani manda el kit «dm».
 // El movimiento entra (tasteskill motion.md, moments.md, effects y scenes, revisado con review-animations): tres capas
 // que exporta Trazo (shared/motion.ts). Fuera solo la accesibilidad de código (aria, foco, teclado), que pone el exportador.
 import { readFileSync } from 'node:fs'

@@ -6,14 +6,14 @@
 //   lo que se edite en ellos (a mano o la IA) se convierte en override.
 // - Un frame del principal con `slot: true` deja a cada instancia poner su propio contenido dentro.
 // - Variables (color, número, texto, booleano) con un valor por modo (claro/oscuro); `bind` ata una propiedad a una.
-import type { Doc, TNode, Variable } from '../shared/ops.ts'
+import type { Doc, TNode } from '../shared/ops.ts'
 import { pageToggle } from './paint.ts'
 
 /** Propiedades que una instancia puede cambiar respecto a su principal. */
-export const OVERRIDABLE = ['text', 'fill', 'fills', 'stroke', 'strokeWidth', 'opacity', 'radius', 'hidden', 'src', 'credit', 'fontSize', 'fontWeight',
-  'fontFamily', 'align', 'letterSpacing', 'lineHeight', 'shadow', 'name', 'path', 'vb', 'icon', 'fills'] as const
+const OVERRIDABLE = ['text', 'fill', 'fills', 'stroke', 'strokeWidth', 'opacity', 'radius', 'hidden', 'src', 'credit', 'fontSize', 'fontWeight',
+  'fontFamily', 'align', 'letterSpacing', 'lineHeight', 'shadow', 'name', 'path', 'vb', 'icon'] as const
 /** Lo que la instancia (el frame de fuera) copia de su principal, salvo override. */
-const SELF = [...OVERRIDABLE.filter((k) => k !== 'name'), 'w', 'h', 'layout', 'sizeW', 'sizeH', 'clip', 'fills', 'bind'] as const
+const SELF = [...OVERRIDABLE.filter((k) => k !== 'name'), 'w', 'h', 'layout', 'sizeW', 'sizeH', 'clip', 'bind'] as const
 
 type Ov = Record<string, unknown>
 /** Igualdad profunda (sin tener en cuenta el orden de las claves ni las que valen undefined). */
@@ -266,5 +266,3 @@ export function variantOptions(doc: Doc, mainId: string): { set: TNode; props: R
   for (const c of set.children) for (const [k, v] of Object.entries(doc.nodes[c]?.variantProps ?? {})) (props[k] ??= []).includes(v) || props[k].push(v)
   return { set, props }
 }
-
-export type { Variable }

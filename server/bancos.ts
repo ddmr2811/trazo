@@ -123,7 +123,7 @@ async function pixabay(key: string, q: string, w: number, h: number): Promise<Ca
   }))
 }
 
-export const PROVIDERS: Provider[] = [
+const PROVIDERS: Provider[] = [
   { name: 'Pexels', env: 'PEXELS_API_KEY', ttl: 60 * 60_000, search: pexels },
   // Unsplash en modo demo da 50 peticiones por hora: la misma búsqueda se reutiliza toda la sesión.
   { name: 'Unsplash', env: 'UNSPLASH_ACCESS_KEY', ttl: Infinity, search: unsplash },

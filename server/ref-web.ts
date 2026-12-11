@@ -40,14 +40,14 @@ export function referenceIn(text: string, root = REF_ROOT): string | null {
 
 // ───────────────────────── HTML ─────────────────────────
 
-export interface El { tag: string; attrs: Record<string, string>; kids: (El | string)[]; parent: El | null }
+interface El { tag: string; attrs: Record<string, string>; kids: (El | string)[]; parent: El | null }
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'])
 const RAW = new Set(['script', 'style', 'textarea', 'title'])
 const ENT: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", laquo: '«', raquo: '»', euro: '€', middot: '·', copy: '©', mdash: '—', ndash: '–', hellip: '…', rsaquo: '›', lsaquo: '‹', aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú', ntilde: 'ñ', Aacute: 'Á', Eacute: 'É', Iacute: 'Í', Oacute: 'Ó', Uacute: 'Ú', Ntilde: 'Ñ', uuml: 'ü', iquest: '¿', iexcl: '¡' }
-export const decode = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e: string) => (e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : ENT[e] ?? m))
+const decode = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e: string) => (e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : ENT[e] ?? m))
 
 /** Parser pequeño y tolerante (el HTML de una maqueta): árbol de elementos y textos, sin ejecutar nada. */
-export function parseHtml(src: string): El {
+function parseHtml(src: string): El {
   const root: El = { tag: '#root', attrs: {}, kids: [], parent: null }
   let cur = root
   const tok = /<!--[\s\S]*?-->|<![^>]*>|<\/([a-zA-Z][\w-]*)\s*>|<([a-zA-Z][\w-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*(\/?)>/g
@@ -85,14 +85,14 @@ const find = (e: El, ok: (x: El) => boolean): El[] => { const out: El[] = []; wa
 const cls = (e: El) => (e.attrs.class ?? '').split(/\s+/).filter(Boolean)
 const hidden = (e: El) => 'hidden' in e.attrs || e.attrs['aria-hidden'] === 'true' || e.tag === 'template' || e.tag === 'noscript'
 /** Texto visible de un elemento (sin scripts, estilos, svg ni lo oculto), con los espacios juntos. */
-export const textOf = (e: El): string => e.kids.map((k) => (typeof k === 'string' ? k : k.tag === 'br' ? ' ' : SKIP.has(k.tag) || hidden(k) ? '' : textOf(k))).join('').replace(/\s+/g, ' ').trim()
+const textOf = (e: El): string => e.kids.map((k) => (typeof k === 'string' ? k : k.tag === 'br' ? ' ' : SKIP.has(k.tag) || hidden(k) ? '' : textOf(k))).join('').replace(/\s+/g, ' ').trim()
 const SKIP = new Set(['script', 'style', 'svg', 'template', 'noscript', 'select', 'textarea', 'option'])
 const BLOCK = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'li', 'blockquote', 'label', 'button', 'a', 'summary', 'figcaption', 'td', 'th', 'dt', 'dd', 'strong', 'b'])
 
 // ───────────────────────── Inventario ─────────────────────────
 
-export interface RefAsset { id: string; mime: string; bytes: number; alt: string; w?: number; h?: number; section: string; mode?: 'light' | 'dark'; file?: string; used: boolean }
-export interface RefSection { id: string; landmark: string; title: string; lines: string[]; components: string[] }
+interface RefAsset { id: string; mime: string; bytes: number; alt: string; w?: number; h?: number; section: string; mode?: 'light' | 'dark'; file?: string; used: boolean }
+interface RefSection { id: string; landmark: string; title: string; lines: string[]; components: string[] }
 export interface Inventory { source: string; title: string; sections: RefSection[]; assets: RefAsset[]; pills: boolean; theme: boolean; texts: string[] }
 
 /** Clases que pinta el CSS con extremos redondos (radio de 99 px o más): las «píldoras» de la referencia. */

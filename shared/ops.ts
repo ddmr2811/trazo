@@ -1,11 +1,11 @@
 // Formato de documento y operaciones de la IA. Lo comparten el navegador y el servidor.
 import { z } from 'zod'
 
-export const NODE_TYPES = ['frame', 'rect', 'ellipse', 'text', 'image', 'path'] as const
+const NODE_TYPES = ['frame', 'rect', 'ellipse', 'text', 'image', 'path'] as const
 export type NodeType = (typeof NODE_TYPES)[number]
 
 export const FONTS = ['Geist', 'Newsreader', 'Geist Mono', 'Hanken Grotesk', 'Doto Trazo', 'Instrument Sans', 'Host Grotesk', 'Schibsted Grotesk', 'Literata', 'Funnel Display', 'Bricolage Grotesque', 'Familjen Grotesk'] as const
-export type Font = (typeof FONTS)[number]
+type Font = (typeof FONTS)[number]
 
 export const colorSchema = z
   .string()
@@ -13,19 +13,19 @@ export const colorSchema = z
 
 const num = (min: number, max: number) => z.number().finite().min(min).max(max)
 
-export const shadowSchema = z.object({
+const shadowSchema = z.object({
   x: num(-200, 200),
   y: num(-200, 200),
   blur: num(0, 400),
   color: colorSchema,
 })
-export type Shadow = z.infer<typeof shadowSchema>
+type Shadow = z.infer<typeof shadowSchema>
 
 const idSchema = z.string().regex(/^[A-Za-z0-9_-]{1,48}$/, 'id: letras, números, - o _')
 
 /** Relleno extra (encima del color base): sólido, degradado lineal o radial, o grano (ruido de película). */
 // La IA escribe a menudo solo las paradas (sin «from»: la primera; el grano, blanco) o más de las que caben.
-export const paintSchema = z.preprocess((v) => {
+const paintSchema = z.preprocess((v) => {
   if (!v || typeof v !== 'object') return v
   let p = v as { from?: unknown; type?: unknown; stops?: { color?: unknown }[] }
   // Más de 6 paradas: se quedan 6 repartidas (la primera y la última siempre), en vez de perder el frame entero.
@@ -52,7 +52,7 @@ export const paintSchema = z.preprocess((v) => {
 export type Paint = z.infer<typeof paintSchema>
 
 /** Auto layout de un frame (como flex): dirección, hueco, márgenes interiores y alineación. */
-export const layoutSchema = z.object({
+const layoutSchema = z.object({
   dir: z.enum(['row', 'column']),
   gap: num(0, 2000).default(0),
   /** Arriba, derecha, abajo, izquierda. */
@@ -75,14 +75,13 @@ export const treatSchema = z.object({
   paper: colorSchema.optional(),
 })
 export type Treat = z.infer<typeof treatSchema>
-/** La idea de la marca en una frase y el tratamiento que sale de ella (se aplica a todas las fotos del documento). */
 /** Propuestas de símbolo (el trazado ya a mano), con lo que vio el juez sin contexto y su nota. */
-export const symbolSchema = z.object({ objeto: z.string().max(120), path: z.string().max(20000), fillRule: z.enum(['nonzero', 'evenodd']), visto: z.string().max(120).optional(), nota: z.number().optional() })
-export const brandSchema = z.object({ idea: z.string().max(300), image: treatSchema.nullable().optional(), simbolos: z.array(symbolSchema).max(3).optional(), simbolo: z.number().int().min(0).max(2).optional() })
-export type Brand = z.infer<typeof brandSchema>
+const symbolSchema = z.object({ objeto: z.string().max(120), path: z.string().max(20000), fillRule: z.enum(['nonzero', 'evenodd']), visto: z.string().max(120).optional(), nota: z.number().optional() })
+const brandSchema = z.object({ idea: z.string().max(300), image: treatSchema.nullable().optional(), simbolos: z.array(symbolSchema).max(3).optional(), simbolo: z.number().int().min(0).max(2).optional() })
+type Brand = z.infer<typeof brandSchema>
 
 /** Lo que solo importa en la web exportada: enlace (#id o https), pegajoso, scroll horizontal y color de estado. */
-export const webSchema = z.object({
+const webSchema = z.object({
   sticky: z.boolean().optional(),
   link: z.string().max(2000).regex(/^(#[A-Za-z0-9_-]+|https:\/\/)/, 'link: #id o https://').optional(),
   scrollX: z.boolean().optional(),
@@ -120,7 +119,7 @@ export const webSchema = z.object({
   scroll: z.object({ target: z.string().max(48), dir: z.union([z.literal(-1), z.literal(1)]) }).optional(),
 })
 
-export const propsSchema = z
+const propsSchema = z
   .object({
     name: z.string().max(80),
     x: num(-100000, 100000),
@@ -182,7 +181,7 @@ export const propsSchema = z
   .partial()
 export type Props = z.infer<typeof propsSchema>
 
-export const variableSchema = z.object({
+const variableSchema = z.object({
   id: idSchema,
   name: z.string().max(60),
   type: z.enum(['color', 'number', 'string', 'boolean']),
@@ -313,41 +312,9 @@ export interface DishData {
   sub?: string
 }
 
-export interface WebHints {
-  /** Se queda arriba al hacer scroll (position: sticky). */
-  sticky?: boolean
-  /** Enlace: "#id-del-nodo" o https://… */
-  link?: string
-  /** Desplazamiento horizontal si el contenido no cabe. */
-  scrollX?: boolean
-  /** Etiqueta de estado: su color; fondo, texto y borde salen de él con color-mix (EST-008). */
-  status?: string
-  /** Estilo Glass: control de cristal del kit Liquid Glass. */
-  glass?: Glass
-  /** Gesto de movimiento de la marca. */
-  motion?: Gesture
-  /** Formulario y campos reales en la web exportada. */
-  form?: boolean
-  input?: { type: 'text' | 'email' | 'tel' | 'textarea' | 'checkbox' | 'radio' | 'submit' | 'select'; name?: string; required?: boolean; autocomplete?: string; options?: string[] }
-  mobile?: boolean
-  tab?: { group: string; i: number; on?: boolean }
-  panel?: { group: string; i: number }
-  scroll?: { target: string; dir: -1 | 1 }
-  /** Botón de tema (claro / oscuro) en la web exportada. */
-  theme?: boolean
-  /** Solo se ve en este modo. */
-  mode?: string
-}
-export type Gesture = 'aterrizar' | 'revelar' | 'abrir' | 'subir' | 'encender' | 'lupa'
-export type Glass = { c: 'button' | 'tabs' | 'card' | 'switch' | 'checkbox' | 'badge' | 'input'; material?: 'clear' | 'tinted'; size?: 'sm' | 'md' | 'lg'; checked?: boolean }
-
-export interface Variant {
-  of: string
-  label: string
-}
-
-/** Versión del formato. La 1 se migra sola al abrirla (src/doc.ts, migrateDoc). */
-export const DOC_VERSION = 2
+type WebHints = z.infer<typeof webSchema>
+export type Gesture = NonNullable<WebHints['motion']>
+interface Variant { of: string; label: string }
 
 /** Variable del sistema de diseño: un valor por modo (claro, oscuro…). */
 export interface Variable {

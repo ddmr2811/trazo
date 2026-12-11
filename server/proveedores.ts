@@ -68,7 +68,7 @@ export async function errorDe(p: Proveedor, res: Response): Promise<string> {
   const text = await res.text().catch(() => '')
   let msg = ''
   try { const j = JSON.parse(text); msg = String((Array.isArray(j) ? j[0] : j)?.error?.message ?? '') } catch { msg = text }
-  return `${p.nombre} respondió ${res.status}${msg ? `: ${msg.split(p.key).join('…').slice(0, 300)}` : ''}`
+  return `${p.nombre} respondió ${res.status}${msg ? `: ${(p.key ? msg.split(p.key).join('…') : msg).slice(0, 300)}` : ''}`
 }
 
 /** Una respuesta entera, sin streaming (para /api/chat). */

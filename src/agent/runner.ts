@@ -279,7 +279,7 @@ function finishTurn() {
 
 // ───────────────────────── Variantes ─────────────────────────
 
-export const VARIANT_LETTERS = ['A', 'B', 'C'] as const
+const VARIANT_LETTERS = ['A', 'B', 'C'] as const
 
 /** Tres versiones de un frame a la vez, una por agente, en una fila a su derecha. */
 export async function runVariants(of: string, prompt = '') {
@@ -584,12 +584,15 @@ async function animateCreate(a: Agent, id: string, next: Doc, commit: () => void
   }
   setOverride(id, null)
   // Una instancia trae su contenido del principal: entra pieza a pieza, como un componente.
-  if (getState().doc.nodes[id]?.children.length) await reveal(a, [id], getState().doc)
+  if (getState().doc.nodes[id]?.children.length) {
+    const units = revealUnits([id], getState().doc)
+    units.forEach((u) => setOverride(u, { opacity: 0 }))
+    await reveal(a, units)
+  }
   release(a, id)
 }
 
-/** Lo de dentro de unos nodos recién creados entra de arriba abajo, con el cursor recorriéndolo. */
-async function reveal(a: Agent, roots: string[], doc: Doc) {
+function revealUnits(roots: string[], doc: Doc): string[] {
   const units: string[] = []
   const walk = (id: string) => {
     for (const c of doc.nodes[id]?.children ?? []) {
@@ -599,7 +602,11 @@ async function reveal(a: Agent, roots: string[], doc: Doc) {
     }
   }
   roots.forEach(walk)
-  units.forEach((u) => setOverride(u, { opacity: 0 }))
+  return units
+}
+
+/** Lo de dentro de unos nodos recién creados entra de arriba abajo, con el cursor recorriéndolo. */
+async function reveal(a: Agent, units: string[]) {
   const gap = Math.max(12, Math.min(60, 1600 / Math.max(1, units.length)))
   const fades: Promise<void>[] = []
   for (const u of units) {
@@ -651,15 +658,7 @@ async function animateUpdate(a: Agent, id: string, from: Doc, next: Doc, commit:
 async function animateComponent(a: Agent, op: Extract<Op, { op: 'component' }>, prev: Doc, next: Doc, commit: () => void) {
   const label = COMPONENTS[op.component]?.label ?? 'Componente'
   const roots = next.nodes[op.parent].children.filter((c) => c === op.id || (!prev.nodes[c] && next.nodes[c].component === op.component))
-  const units: string[] = []
-  const walk = (id: string) => {
-    for (const c of next.nodes[id].children) {
-      const n = next.nodes[c]
-      if (n.type === 'frame' && n.fill === 'transparent' && !n.dish && n.children.length) walk(c)
-      else units.push(c)
-    }
-  }
-  roots.forEach(walk)
+  const units = revealUnits(roots, next)
   const b = absBounds(next, roots[0])
   if (a.camera) await ensureVisible(b, false)
   await fly(a, b.x, b.y, `compone ${label.toLowerCase()}`)
@@ -675,19 +674,7 @@ async function animateComponent(a: Agent, op: Extract<Op, { op: 'component' }>, 
   }, easeInOut)
   await tween(180, (p) => roots.forEach((r) => setOverride(r, { _draw: 1, _fill: p })), linear)
   roots.forEach((r) => setOverride(r, null))
-  const gap = Math.max(12, Math.min(60, 1600 / Math.max(1, units.length)))
-  const fades: Promise<void>[] = []
-  for (const u of units) {
-    const doc = getState().doc
-    if (!doc.nodes[u]) continue
-    const ub = absBounds(doc, u)
-    a.v.cursor.x = ub.x + Math.min(ub.w, 32)
-    a.v.cursor.y = ub.y + Math.min(ub.h, 24)
-    const o = doc.nodes[u].opacity
-    fades.push(tween(200, (p) => setOverride(u, { opacity: o * p })).then(() => setOverride(u, null)))
-    await wait(gap)
-  }
-  await Promise.all(fades)
+  await reveal(a, units)
   release(a, roots[0])
 }
 

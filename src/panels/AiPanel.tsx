@@ -7,7 +7,7 @@ import { SpeedControl, estiloNombre } from './AiBars.tsx'
 import { FolderPicker, TurnFolders } from './Carpetas.tsx'
 
 const OP_ICON = { create: Plus, update: PenLine, move: Move, delete: Trash2, component: Rows3, var: Variable, page: FileText, brand: Lightbulb, cambio: PenLine } as const
-export const modoNombre = (m?: string) => (m === 'mejorar_web' ? 'Mejorar web' : 'Desde cero')
+const modoNombre = (m?: string) => (m === 'mejorar_web' ? 'Mejorar web' : 'Desde cero')
 
 export function AiPanel() {
   const turns = useStore((s) => s.turns)

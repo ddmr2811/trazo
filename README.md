@@ -22,13 +22,13 @@ Licencia Apache 2.0 (ver [LICENSE](LICENSE)), salvo lo que dice [NOTICE.md](NOTI
 - Vectores: pluma (P: clic pone un punto, arrastrar saca curva, clic en el primero cierra, Intro o Esc termina), editar los puntos de un trazado (doble clic o Intro; Esc para salir), pegar un SVG (o "Importar SVG…" en Ctrl+P) como capas editables y biblioteca de iconos de Lucide (Mayús+I, licencia ISC). Claude pone iconos con su nombre de Lucide.
 - Diseño ↔ código: exportar un frame a React + Tailwind v4 (.zip con la página, un archivo por componente con sus textos, imágenes e iconos como props, y `tokens.css` con las variables y el modo oscuro); importar (botón "Importar") una web pública por URL como capas editables (Playwright en el servidor, solo https a direcciones públicas), un `tokens.css` como variables o un componente `.tsx`, que Claude recrea en el lienzo como componente.
 - Páginas (panel izquierdo: + para añadir, doble clic para renombrar); Claude también crea páginas cuando se le pide una web de varias. Pestaña "Chat": conversación con Claude por sesiones (cada una con su historial, que Claude tiene en cuenta), escribir desde el panel y empezar una sesión nueva; las conversaciones se guardan en el navegador.
-- Compartir y presentar: "Compartir" crea un enlace de solo lectura (`/v/<id>`, una copia servida por Trazo, por Tailscale) que se abre en un visor sin edición ni IA; "Presentar" (Ctrl+Alt+Intro) enseña los frames de la página como diapositivas a pantalla completa (flechas para pasar, Esc para salir); "Página a PDF" exporta un frame por hoja.
+- Compartir y presentar: "Compartir" crea un enlace de solo lectura (`/v/<id>`, una copia servida por Trazo) que se abre en un visor sin edición ni IA; "Presentar" (Ctrl+Alt+Intro) enseña los frames de la página como diapositivas a pantalla completa (flechas para pasar, Esc para salir); "Página a PDF" exporta un frame por hoja.
 - Imágenes: botón de imagen (URL https) o pegar una imagen o una URL.
 - Con `prefers-reduced-motion` arranca en Instantáneo.
 
 ## Cómo funciona
 
-- `server/`: Hono en Node. Sirve `dist/` y hace de proxy con streaming hacia CLIProxyAPI. La clave solo está en `.env` (permisos 600, fuera de git); el navegador nunca la ve. También resuelve fotos por tema (`foto:<palabras>` → Wikimedia Commons) y sirve las imágenes externas desde el mismo origen para poder exportar a PNG.
+- `server/`: Hono en Node. Sirve `dist/` y hace de proxy con streaming hacia la API de IA configurada. Las claves solo viven en `.env` (fuera de git); el navegador nunca las ve. También resuelve fotos por tema (`foto:<palabras>` → Wikimedia Commons y los bancos con clave) y sirve las imágenes externas desde el mismo origen para poder exportar a PNG.
 - La IA nunca devuelve el documento: devuelve **operaciones** JSON, una por línea (`create`, `update`, `move`, `delete`, `note`), validadas con zod en el servidor (`shared/ops.ts`) y aplicadas una a una según llegan.
 - El documento recibe cada cambio al momento; una capa aparte (`src/overrides.ts`, `src/agent/`) solo anima lo que se ve. Por eso deshacer, repetir e Instantáneo nunca dejan estados a medias. Un turno entero de la IA es un solo paso de deshacer.
 - Formato de archivo `.trazo.json`: [docs/FORMATO.md](docs/FORMATO.md). Exporta un frame a PNG (2×) o a HTML/CSS.
@@ -40,7 +40,7 @@ Para que Claude Code, T3 u otro agente diseñen sobre un `.trazo.json` sin abrir
 - CLI: `node bin/trazo.ts` sin argumentos explica las órdenes: `nuevo`, `leer`, `aplicar <archivo> <ops.jsonl|->`, `pedir <archivo> "<petición>"`, `captura`, `html`, `react` e `instrucciones` (el formato de las operaciones).
 - MCP (stdio): `claude mcp add trazo -- node /ruta/a/trazo/bin/trazo-mcp.ts`. Herramientas: `trazo_instrucciones`, `trazo_nuevo`, `trazo_leer`, `trazo_aplicar`, `trazo_pedir`, `trazo_captura` (devuelve el PNG) y `trazo_exportar` (HTML o React + Tailwind).
 
-## Modo incrustado (war room)
+## Modo incrustado
 
 `http://127.0.0.1:8810/?incrustado=1` dentro de un `<iframe>`.
 
@@ -57,14 +57,14 @@ pnpm build             # tsc + vite build → dist/
 pnpm start             # sirve dist/ y la API en :8810
 pnpm test              # vitest
 pnpm dev               # vite en :8811 con proxy /api → :8810
-
-Necesita Node 22.18 o más y ffmpeg (hojas de contacto y referencias).
 ```
+
+Necesita Node 22.18 o más y `ffmpeg` (hojas de contacto, referencias y tratamiento de fotos).
 
 Fotos: `foto:<palabras>` se busca a la vez en Wikimedia Commons y en los bancos que tengan clave (`PEXELS_API_KEY`, `UNSPLASH_ACCESS_KEY`, `PIXABAY_API_KEY`; sin clave se saltan). Cada banco tiene un tope de 3 s, todo pasa por el mismo filtro de sector y la elección de Claude, y cada foto guarda su crédito. Las de Pixabay se descargan y van incrustadas, porque su API no permite enlazarlas de forma permanente.
 
-`.env` (ver ejemplo en `.env.example`): `CLIPROXY_URL`, `CLIPROXY_API_KEY`, `TRAZO_MODEL` (por defecto `claude-opus-5-5`), `TRAZO_EFFORT` (vacío = normal; admite `low`, `medium` o `high`, nunca más), `HOST`, `PORT`, `TRAZO_EMBED_ORIGINS` (orígenes que pueden incrustar, separados por espacios).
+Variables de entorno: ver [`.env.example`](.env.example).
 
 ## Fuera de la v1
 
-Variantes en oscuro y en móvil, piezas del war room, rotación, grupos sin frame, auto layout, componentes, trazados vectoriales y pluma, degradados, varias páginas, colaboración, deshacer un paso suelto de la IA, el esqueleto previo de contornos, agrupar operaciones en un solo vuelo, "Seguir a Claude" y comparar antes/después.
+Variantes en oscuro, colaboración, deshacer un paso suelto de la IA, el esqueleto previo de contornos, agrupar operaciones en un solo vuelo, "Seguir a Claude" y comparar antes/después.

@@ -3,7 +3,7 @@
 import type { Doc, TNode, Treat } from '../shared/ops.ts'
 
 /** El tratamiento que lleva una imagen: el de la marca, salvo que sea rawImage o no sea una foto de fuera. */
-export const treatOf = (doc: Pick<Doc, 'brand'>, n: Pick<TNode, 'type' | 'src' | 'rawImage'>): Treat | null =>
+const treatOf = (doc: Pick<Doc, 'brand'>, n: Pick<TNode, 'type' | 'src' | 'rawImage'>): Treat | null =>
   n.type === 'image' && !n.rawImage && n.src.startsWith('https://') ? doc.brand?.image ?? null : null
 
 export function imgUrl(src: string, treat: Treat | null = null, w = 1200): string {

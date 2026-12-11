@@ -5,6 +5,9 @@ import type { Variable } from '../shared/ops.ts'
 import { runAI } from './agent/runner.ts'
 import { importSvgText } from './commands.ts'
 import { zoomToFit } from './keys.ts'
+import { download, exportTarget, safeName } from './io.ts'
+import { bakeTreated } from './treat.ts'
+import { LOCAL_FONTS } from './paint.ts'
 
 /** Sitio libre a la derecha de todo lo que hay. */
 function freeX(doc: Doc) {
@@ -65,7 +68,7 @@ function cssColor(v: string): string | null {
  * tokens.css → variables. Lee las propiedades --x de :root y @theme (modo claro) y de .dark, [data-theme=dark] o
  * @media (prefers-color-scheme: dark) (modo oscuro). Colores, números (px, rem) y textos.
  */
-export function importTokens(css: string): number {
+function importTokens(css: string): number {
   const light = new Map<string, string>()
   const dark = new Map<string, string>()
   const clean = css.replace(/\/\*[\s\S]*?\*\//g, '')
@@ -97,7 +100,7 @@ export function importTokens(css: string): number {
 }
 
 /** Un componente de React (o HTML): Claude lo recrea en el lienzo como componente, con las variables que haya. */
-export function importComponent(code: string, name: string) {
+function importComponent(code: string, name: string) {
   const prompt = `Recrea en el lienzo este componente de código (${name}) como un componente principal de Trazo ("main": true) en un frame nuevo a la derecha de lo que hay: misma estructura, textos, colores y tamaños, con auto layout donde el código use flex o grid y atando los colores a las variables del documento si coinciden. Sus props de texto son los textos por defecto.\n\n\`\`\`\n${code.slice(0, 16000)}\n\`\`\``
   runAI(prompt)
 }
@@ -118,26 +121,17 @@ export function importFile() {
   input.click()
 }
 
-export function exportReactZip() {
-  return import('./codegen.ts').then(async ({ frameToReact }) => {
-    const { exportTarget } = await import('./io.ts')
-    const { zip } = await import('./zip.ts')
-    const id = exportTarget()
-    if (!id) return alert('No hay ningún frame que exportar')
-    const { bakeTreated } = await import('./treat.ts')
-    const d = await bakeTreated(getState().doc)
-    const files: { name: string; text: string; data?: Uint8Array }[] = frameToReact(d, id)
-    // Las letras propias que usa (las lee tokens.css desde fonts/).
-    const { LOCAL_FONTS } = await import('./paint.ts')
-    for (const f of new Set(Object.values(d.nodes).filter((n) => n.type === 'text').map((n) => n.fontFamily))) {
-      const lf = LOCAL_FONTS[f]
-      const buf = lf && (await fetch(`/fonts/${lf.file}`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null))
-      if (buf) files.push({ name: `fonts/${lf.file}`, text: '', data: new Uint8Array(buf) })
-    }
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(zip(files))
-    a.download = `${d.nodes[id].name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'frame'}-react.zip`
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-  })
+export async function exportReactZip() {
+  const id = exportTarget()
+  if (!id) return alert('No hay ningún frame que exportar')
+  const [{ frameToReact }, { zip }] = await Promise.all([import('./codegen.ts'), import('./zip.ts')])
+  const d = await bakeTreated(getState().doc)
+  const files: { name: string; text: string; data?: Uint8Array }[] = frameToReact(d, id)
+  // Las letras propias que usa (las lee tokens.css desde fonts/).
+  for (const f of new Set(Object.values(d.nodes).filter((n) => n.type === 'text').map((n) => n.fontFamily))) {
+    const lf = LOCAL_FONTS[f]
+    const buf = lf && (await fetch(`/fonts/${lf.file}`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null))
+    if (buf) files.push({ name: `fonts/${lf.file}`, text: '', data: new Uint8Array(buf) })
+  }
+  download(`${safeName(d.nodes[id].name)}-react.zip`, zip(files))
 }

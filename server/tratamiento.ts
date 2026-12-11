@@ -24,7 +24,7 @@ const ffhex = (c: number[]) => `0x${c.map((v) => v.toString(16).padStart(2, '0')
 const ramp = (ink: number[], paper: number[]) => ['r', 'g', 'b'].map((ch, i) => `${ch}='${ink[i]}+(${paper[i] - ink[i]})*val/255'`).join(':')
 
 /** Ancho al que se trata: por tramos, para que la caché sirva a frames de tamaño parecido. */
-export const bucket = (w: number) => Math.min(1920, Math.max(480, Math.ceil(w / 240) * 240))
+const bucket = (w: number) => Math.min(1920, Math.max(480, Math.ceil(w / 240) * 240))
 
 function graph(t: Treat, w: number): string {
   const ink = hex(t.ink, '#141414')

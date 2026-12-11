@@ -60,7 +60,7 @@ try { sepal = JSON.parse(readFileSync(new URL('./sepal.json', import.meta.url), 
 
 /** Tres tramos de Sepal para un encargo de negocio: portada e imagen de la identidad que más casa, y la letra o las
  * aplicaciones de otra (Cuervo, si no es ella). En lo personal, solo la portada de Cuervo (el kit «dm» manda). */
-export function pickSepal(kind: Kind, text: string): Ref[] {
+function pickSepal(kind: Kind, text: string): Ref[] {
   if (!sepal.length) return []
   const tramo = (ident: string, sec: string) => sepal.find((t) => t.ident === ident && t.seccion === sec)
   const asRef = (t: Tramo | undefined): Ref[] => t ? [{ file: SEPAL_DIR + t.file, tipos: t.tipos, sectores: t.sectores, tono: '', tomar: `Sepal, identidad «${t.ident}» (para ${t.para.toLowerCase()}; idea: «${t.idea}»). ${t.tomar}`, evitar: t.evitar }] : []

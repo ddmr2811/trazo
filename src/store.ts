@@ -48,7 +48,7 @@ export interface FuenteBrujula { nombre: string; tipo: 'web' | 'idea'; uso?: str
 export type Papel = 'referencia' | 'materia_prima'
 export interface CarpetaAbierta { id: string; nombre: string; papel: Papel; licencia: string; aviso: string; archivos: number; hoja: string | null }
 
-export interface EmbedState {
+interface EmbedState {
   titulo: string
   readOnly: boolean
   dirty: boolean
@@ -208,7 +208,7 @@ subscribe(() => {
 })
 
 /** Sesiones con la activa al día. */
-export function withCurrent(s: State) {
+function withCurrent(s: State) {
   const list = s.sessions.length ? s.sessions : [{ id: s.session, name: 'Sesión 1', turns: [] }]
   return list.map((x) => (x.id === s.session ? { ...x, turns: s.turns } : x))
 }

@@ -12,7 +12,7 @@ import { GESTURES } from '../shared/motion.ts'
 /** Texto que se recorta en vez de fallar (la IA se pasa a veces de largo). */
 const t = (n: number) => z.string().transform((x) => x.slice(0, n))
 const color = z.object({ nombre: t(40), hex: colorSchema, significado: t(200), uso: t(200) })
-export const identitySchema = z.object({
+const identitySchema = z.object({
   metaforas: z.array(z.object({ tipo: t(40), metafora: t(240), generica: z.boolean(), porque: t(240) })).min(1).max(4),
   elegida: z.number().int().min(0).max(3),
   nombre: t(40),
@@ -82,7 +82,7 @@ El movimiento: tres gestos que salen de la metáfora, como las identidades con a
 El color: el fondo y la tinta salen del mundo de la metáfora (no siempre hueso y negro: un cielo, una pared, una tela, papel de estraza); el acento, uno, con un uso concreto. Contraste AA entre tinta y fondo.`
 
 /** La identidad de Dani, tal como está en su kit «dm» (no se inventa). */
-export const DM_IDENTITY: Identity = {
+const DM_IDENTITY: Identity = {
   metaforas: [{ tipo: 'objeto', metafora: 'Un mensaje sin leer', generica: false, porque: 'Son sus iniciales y lo que le dice a todo el mundo: mándame un DM.' }],
   elegida: 0,
   nombre: 'dm',
@@ -159,11 +159,10 @@ export function identityBrief(id: Identity, kind: Kind): string {
 - Movimiento (sus gestos; pon cada uno con "web": {"motion": "<gesto>"} en su pieza, una vez cada uno): ${id.movimiento.map((g) => `«${g.nombre}» = ${g.gesto} en ${g.donde} (${g.que})`).join('; ') || 'ninguno'}.
 
 Cómo sale la web de la identidad (la web es la identidad puesta a trabajar, no una plantilla del sector):
-- Ni un tramo con título genérico («Dónde estamos», «Nuestros productos», «Encargos», «Sobre nosotros», «Contacto»): cada tramo cuenta una parte de la metáfora o del ritual, con su título en la voz de la marca.
+- Ni un tramo con título genérico («Dónde estamos», «Nuestros servicios», «Nuestros productos», «Sobre nosotros», «Contacto»): cada tramo sale de la metáfora y del ritual (p. ej. la tabla de hornadas como el horario de trenes del barrio), con títulos en la voz de la marca.
 - Las imágenes, las de la identidad (sus búsquedas y su obra, que puede repetirse); nada de otra foto de banco suelta al lado.
 - Piezas de la identidad dentro de la web: el símbolo enorme en algún sitio más que la cabecera, el objeto del oficio dibujado con formas (la bolsa, el sello, la etiqueta) y los colores con su uso.
 - La portada cuenta la metáfora: se ve el objeto (en la foto, la obra o el símbolo grande) y se entiende a qué se dedica sin leer.
-- Los tramos no son los genéricos del sector («Nuestros servicios», «Sobre nosotros»): salen de la metáfora y del ritual (p. ej. la tabla de hornadas como el horario de trenes del barrio), con títulos en la voz de la marca.
 - Cada color solo donde significa lo que dice su «uso»; el acento, solo ahí. Fondo y tinta, los de la identidad (no hueso por defecto).
 - Todos los textos en la voz; ninguna frase que valdría para otro negocio del sector.
 - La primera línea, una nota con lo que haces en la web. No mandes «brand» ni «page»: ya están.`

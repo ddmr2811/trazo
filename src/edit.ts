@@ -6,7 +6,7 @@ import type { Layout } from '../shared/ops.ts'
 const siblings = (d: Doc, parent: string | null) => (parent ? d.nodes[parent].children : d.root)
 
 /** Los de más arriba de la selección (sin los que ya van dentro de otro seleccionado), en orden de capas. */
-export function topLevel(d: Doc, ids: string[]) {
+function topLevel(d: Doc, ids: string[]) {
   const tops = ids.filter((id) => d.nodes[id] && !ids.some((o) => o !== id && isAncestor(d, o, id)))
   const order = (id: string) => siblings(d, d.nodes[id].parent).indexOf(id)
   return tops.sort((a, b) => order(a) - order(b))

@@ -3,7 +3,7 @@
 // las imágenes, a imagen. Cada petición que hace la página pasa por la misma comprobación que el proxy de imágenes
 // (solo http/https a direcciones públicas), para que una URL no sirva para llegar a la red interna.
 
-export interface WebNode {
+interface WebNode {
   id: string
   parent: string | null
   type: 'frame' | 'text' | 'image'

@@ -1,11 +1,9 @@
-// Modo incrustado (?incrustado=1): Trazo como editor dentro de otra app (el war room).
+// Modo incrustado (?incrustado=1): Trazo como editor dentro de otra app.
 // Contrato en el README (Modo incrustado). Quien incrusta es el dueño del documento.
 import { docSchema } from '../shared/ops.ts'
 import { normalizeDoc, type Doc } from './doc.ts'
-import { EMBEDDED, getState, setState, subscribeState, restore } from './store.ts'
+import { getState, setState, subscribeState, restore } from './store.ts'
 import { zoomToFit } from './keys.ts'
-
-export { EMBEDDED }
 
 /** Origen del padre: se fija con el primer mensaje válido; hasta entonces no se manda el documento a nadie. */
 let parentOrigin: string | null = null

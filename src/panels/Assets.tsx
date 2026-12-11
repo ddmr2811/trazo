@@ -3,18 +3,13 @@
 import { Plus, Trash2, Component, Diamond } from 'lucide-react'
 import { commit, getState, useStore } from '../store.ts'
 import { insertInstance } from '../commands.ts'
+import { viewCenter } from '../keys.ts'
 import { ColorField } from './Props.tsx'
 import type { Variable } from '../../shared/ops.ts'
 
 const MODE_NAME: Record<string, string> = { light: 'Claro', dark: 'Oscuro' }
 export const modeName = (m: string) => MODE_NAME[m] ?? m
 const TYPE_NAME = { color: 'Color', number: 'Número', string: 'Texto', boolean: 'Sí/no' } as const
-
-function viewCenter() {
-  const el = document.querySelector('.canvas')!.getBoundingClientRect()
-  const c = getState().camera
-  return { x: (el.width / 2 - c.x) / c.z, y: (el.height / 2 - c.y) / c.z }
-}
 
 export function Assets() {
   const doc = useStore((s) => s.doc)

@@ -1,9 +1,8 @@
 // Paleta de comandos (Ctrl+P) y buscar capas (Ctrl+F): un cuadro arriba en el centro, se filtra al escribir.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getState, setState, useStore } from '../store.ts'
-import { commands } from '../commands.ts'
+import { commands, insertIcon } from '../commands.ts'
 import { zoomToFit } from '../keys.ts'
-import { insertIcon } from '../commands.ts'
 
 const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 

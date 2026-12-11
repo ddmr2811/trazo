@@ -38,7 +38,7 @@ JSON plano, versión 2 (los archivos de la versión 1 se abren y se migran solos
 | `shadow` | `{x, y, blur, color}` o `null` | todos | sombra exterior |
 | `hidden` | booleano | todos | |
 | `clip` | booleano | frame | recorta el contenido al frame |
-| `text`, `fontSize`, `fontWeight`, `fontFamily`, `align`, `lineHeight`, `letterSpacing` | | text | `fontFamily`: `Geist`, `Newsreader`, `Geist Mono`, `Hanken Grotesk`, `Doto Trazo` (estas dos las sirve Trazo y van incrustadas al exportar a HTML); `align`: `left`, `center`, `right`; `lineHeight` es multiplicador |
+| `text`, `fontSize`, `fontWeight`, `fontFamily`, `align`, `lineHeight`, `letterSpacing` | | text | `fontFamily`: las familias de `FONTS` en `shared/ops.ts` (`Hanken Grotesk` y `Doto Trazo` las sirve Trazo y van incrustadas al exportar a HTML); `align`: `left`, `center`, `right`; `lineHeight` es multiplicador |
 | `src` | texto | image | `https://…` o `data:image/…`; se pinta con `object-fit: cover` |
 | `component`, `data` | texto, objeto (opcional) | raíz de un componente | qué componente lo creó (`carta-capitulo`, `carta-indice`) y los datos con los que se rehace |
 | `dish` | `{n, name, price, price2?, labels?, sub?}` (opcional) | fila de plato | el número y el precio como datos (`price` en euros, `null` si falta), no solo como texto; se exportan como `data-n` y `data-price` |

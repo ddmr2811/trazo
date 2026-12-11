@@ -56,7 +56,7 @@ export function TopBar() {
         </div>
       </div>}
 
-      {VIEWER ? <EmbedTitle /> : EMBEDDED ? <EmbedTitle /> : <input className="doc-name" value={name} spellCheck={false} aria-label="Nombre del documento"
+      {VIEWER || EMBEDDED ? <EmbedTitle /> : <input className="doc-name" value={name} spellCheck={false} aria-label="Nombre del documento"
         onChange={(e) => setState((s) => ({ doc: { ...s.doc, name: e.target.value } }))}
         onBlur={(e) => !e.target.value.trim() && commit({ ...getState().doc, name: 'Sin título' })}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />}
@@ -211,7 +211,7 @@ function ShareBox() {
   const [err, setErr] = useState('')
   return (
     <div className="share-box">
-      <span className="form-label">Enlace de solo lectura (por Tailscale). Es una copia: lo que cambies después no sale hasta que crees otro.</span>
+      <span className="form-label">Enlace de solo lectura. Es una copia: lo que cambies después no sale hasta que crees otro.</span>
       {url ? (
         <div className="share-url">
           <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} />

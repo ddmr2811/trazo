@@ -5,7 +5,7 @@ import { commit, getState, select, setState, useStore } from '../store.ts'
 import { deletePage, gotoPage, isAncestor, newId, pagesOf, reparent, updateNode, type NodeType } from '../doc.ts'
 import { zoomToFit } from '../keys.ts'
 
-export const TYPE_ICON: Record<NodeType, typeof Frame> = { frame: Frame, rect: Square, ellipse: Circle, text: Type, image: Image, path: PenTool }
+const TYPE_ICON: Record<NodeType, typeof Frame> = { frame: Frame, rect: Square, ellipse: Circle, text: Type, image: Image, path: PenTool }
 
 type Drop = { id: string; where: 'before' | 'after' | 'inside' } | null
 

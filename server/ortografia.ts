@@ -1,11 +1,9 @@
-// Reglas de texto de todas las salidas de Trazo (Dani, 10-12-2026): «Daniel Martin» / «Dani Martin» sin tilde y
-// comillas rectas, nunca angulares. Las dos se corrigen sin riesgo en todo lo que sale hacia el lienzo; los signos de
-// apertura ¿ ¡ no (dónde empieza la pregunta no se adivina bien): esos los marca server/tells.ts y los corrige la revisión.
+// Reglas de texto de todas las salidas de Trazo: «Daniel Martin» / «Dani Martin» sin tilde y comillas rectas.
+// Los signos de apertura ¿ ¡ los marca server/tells.ts y los corrige la revisión.
+import { sinTilde } from '../shared/nombre.ts'
 
 /** El nombre de Dani sin tilde y las comillas « » como rectas. */
-export function limpia(s: string): string {
-  return s.replace(/\b(Dani|Daniel)(\s+)Mart([íÍ])n\b/gi, (_, a: string, sp: string, i: string) => `${a}${sp}Mart${i === 'Í' ? 'I' : 'i'}n`).replace(/[«»]/g, '"')
-}
+const limpia = (s: string) => sinTilde(s).replace(/[«»]/g, '"')
 
 /** La operación con todos sus textos limpios (textos, etiquetas, notas, idea de marca, datos de componentes). */
 export function limpiaOp<T>(v: T): T {

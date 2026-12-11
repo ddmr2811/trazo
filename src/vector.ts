@@ -1,8 +1,9 @@
 // Vectores en el editor: trazados en coordenadas del lienzo, crear un trazado (pluma), rehacer su caja al editar
 // puntos e importar SVG como capas editables.
-import { absPos, defaults, insertNode, newId, updateNode, type Doc, type TNode } from './doc.ts'
+import { absPos, defaults, frameAt, insertNode, newId, updateNode, type Doc, type TNode } from './doc.ts'
 import { boundsOf, parsePath, shapeToPath, transformSubs, writePath, type Sub } from '../shared/path.ts'
 import { wrap } from './edit.ts'
+import { commit, getState, select, setState, type PenPt } from './store.ts'
 
 /** Subtrazados de un nodo path en coordenadas del lienzo. */
 export function worldSubs(doc: Doc, id: string): Sub[] {
@@ -23,7 +24,7 @@ export function setWorldSubs(doc: Doc, id: string, subs: Sub[]): Doc {
 const round = (v: number) => Math.round(v * 100) / 100
 
 /** Nodo path nuevo a partir de un trazado en coordenadas del lienzo. */
-export function addPath(doc: Doc, subs: Sub[], parent: string | null, props: Partial<TNode> = {}): { doc: Doc; id: string } {
+function addPath(doc: Doc, subs: Sub[], parent: string | null, props: Partial<TNode> = {}): { doc: Doc; id: string } {
   const id = newId(doc, props.name ?? 'trazado')
   let d = insertNode(doc, { ...defaults('path', id), parent, name: 'Trazado', path: '', ...props })
   d = setWorldSubs(d, id, subs)
@@ -127,9 +128,6 @@ export function importSvg(doc: Doc, text: string, at: { x: number; y: number }, 
   const g = wrap(d, ids, 'group')
   return g && { doc: updateNode(g.doc, g.id, { name: 'SVG' }), id: g.id }
 }
-
-import { commit, getState, select, setState, type PenPt } from './store.ts'
-import { frameAt } from './doc.ts'
 
 /** Termina el trazado de la pluma (abierto o cerrado) y lo crea como capa. */
 export function finishPen(closed = false) {

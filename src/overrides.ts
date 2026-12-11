@@ -25,15 +25,6 @@ export function setOverride(id: string, o: Override | null) {
   byId.get(id)?.forEach((l) => l())
   bump()
 }
-export function getOverride(id: string) {
-  return overrides.get(id)
-}
-export function clearOverrides() {
-  const ids = [...overrides.keys()]
-  overrides.clear()
-  ids.forEach((id) => byId.get(id)?.forEach((l) => l()))
-  bump()
-}
 
 /** Avisa a la capa de superposición (cursor, halos, selección) de que hay un fotograma nuevo. */
 export function bump() {

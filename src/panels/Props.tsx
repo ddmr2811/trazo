@@ -401,7 +401,7 @@ function Num({ label, value, onCommit, onLive, min, max, step = 1, suffix }: {
           if (!s) return
           const v = clamp(Math.round((s.v + ((e.clientX - s.x) * step) * (e.shiftKey ? 10 : 1)) * 100) / 100)
           setText(fmt(v))
-          ;(onLive ?? (() => {}))(v, s.before)
+          onLive?.(v, s.before)
         }}
         onPointerUp={(e) => {
           const s = scrub.current
@@ -456,7 +456,7 @@ export function ColorField({ value, onCommit }: { value: string; onCommit: (v: s
   )
 }
 
-export function toHex6(c: string) {
+function toHex6(c: string) {
   if (c === 'transparent') return '#000000'
   let h = c.replace('#', '')
   if (h.length === 3 || h.length === 4) h = h.slice(0, 3).split('').map((x) => x + x).join('')

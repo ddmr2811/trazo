@@ -36,7 +36,7 @@ function add(a: Omit<Anim, 'resolve'>): Promise<void> {
   })
 }
 
-export const easeOut = (t: number) => 1 - Math.pow(1 - t, 3)
+const easeOut = (t: number) => 1 - Math.pow(1 - t, 3)
 export const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 /** Aproximación de cubic-bezier(0.2, 0.7, 0.2, 1): salida rápida, llegada suave. */
 export const flyEase = (t: number) => 1 - Math.pow(1 - t, 3.4)
@@ -108,7 +108,7 @@ export function finishAll() {
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 // Colores: interpolación en RGB.
-export function parseColor(c: string): [number, number, number, number] {
+function parseColor(c: string): [number, number, number, number] {
   if (!c || c === 'transparent') return [0, 0, 0, 0]
   const m = c.match(/^rgba?\(([^)]+)\)$/)
   if (m) {

@@ -12,7 +12,7 @@ const camel = (s: string) => pascal(s).replace(/^./, (c) => c.toLowerCase())
 const token = (v: Variable) => v.id.replace(/^(color|colour)-/, '')
 
 /** Tokens: las variables como tema de Tailwind (colores) y variables CSS, con su valor oscuro aparte. */
-export function tokensCss(doc: Doc): string {
+function tokensCss(doc: Doc): string {
   const vars = doc.variables ?? []
   const modes = doc.modes ?? ['light', 'dark']
   const val = (v: Variable, m: string) => {
@@ -286,14 +286,15 @@ export function frameToReact(doc: Doc, id: string): { name: string; text: string
     if (comp.main.id === id) continue
     const ctx: Ctx = { doc, comps, propsOf: new Map(comp.props.map((p) => [`${p.ref}:${p.kind}`, p.prop])) }
     const sig = comp.props.map((p) => `${p.prop} = ${JSON.stringify(p.def)}`)
-    const imports = [...new Set([...comps.values()].filter((c) => c !== comp && jsx({ doc, comps }, comp.main.id, undefined, 0, true).includes(`<${c.name}`)).map((c) => c.name))]
+    const body = jsx(ctx, comp.main.id, undefined, 2, true)
+    const imports = [...new Set([...comps.values()].filter((c) => c !== comp && body.includes(`<${c.name}`)).map((c) => c.name))]
     files.push({
       name: `components/${comp.name}.tsx`,
-      text: `${glassImports(jsx(ctx, comp.main.id, undefined, 2, true), './glass-local')}${imports.map((i) => `import { ${i} } from './${i}'\n`).join('')}import type { CSSProperties } from 'react'
+      text: `${glassImports(body, './glass-local')}${imports.map((i) => `import { ${i} } from './${i}'\n`).join('')}import type { CSSProperties } from 'react'
 
 export function ${comp.name}({ ${[...sig, 'className = \'\'', 'style'].join(', ')} }: { ${[...comp.props.map((p) => `${p.prop}?: string`), 'className?: string', 'style?: CSSProperties'].join('; ')} }) {
   return (
-${jsx(ctx, comp.main.id, undefined, 2, true)}  )
+${body}  )
 }
 `,
     })

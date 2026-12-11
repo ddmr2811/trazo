@@ -3,6 +3,7 @@
 // logotipo, icono, color, letra, imagen, voz y aplicaciones. La monta Trazo a partir de la identidad (alma.ts):
 // sale entera, sin cajas inventadas y en segundos; la IA solo diseña después la web, que sale de esta página.
 import type { Op, Props } from '../shared/ops.ts'
+import { contrast, luminance } from '../shared/color.ts'
 import type { Identity } from './alma.ts'
 import type { Kind } from './gusto.ts'
 import { GESTURES } from '../shared/motion.ts'
@@ -13,11 +14,6 @@ const W = 1440
 const COL = 960
 const LABEL = 320
 
-const lum = (hex: string) => {
-  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
-  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-}
-const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
 /** El color de texto que se lee sobre `bg`: el preferido si pasa AA, si no casi negro o casi blanco. */
 const readable = (bg: string, prefer: string) => (contrast(bg, prefer) >= 4.5 ? prefer : contrast(bg, '#111111') >= contrast(bg, '#F5F5F5') ? '#111111' : '#F5F5F5')
 const hex6 = (c: string) => (/^#[0-9a-f]{6}/i.test(c) ? c.slice(0, 7) : '#888888')
@@ -43,7 +39,7 @@ function identityPage(id: Identity, kind: Kind, judged: { list: Proposal[]; best
   const bg = hex6(id.colores[0].hex)
   const ink = readable(bg, hex6(id.colores[1]?.hex ?? '#111111'))
   const extra = id.colores.slice(2).map((c) => hex6(c.hex))
-  const panel = personal ? '#0E0F13' : extra.find((c) => contrast(c, ink) >= 4.5 && c.toLowerCase() !== bg.toLowerCase()) ?? (lum(bg) > 0.5 ? '#FFFFFF' : '#16171B')
+  const panel = personal ? '#0E0F13' : extra.find((c) => contrast(c, ink) >= 4.5 && c.toLowerCase() !== bg.toLowerCase()) ?? (luminance(bg) > 0.5 ? '#FFFFFF' : '#16171B')
   const display = id.letra.display
   const body = id.letra.texto
   // Para datos pequeños; en lo de Dani, Hanken (la Doto de puntos solo se lee en grande).
@@ -91,7 +87,7 @@ function identityPage(id: Identity, kind: Kind, judged: { list: Proposal[]; best
 
   // Portada: la marca enorme sobre su imagen.
   // Sobre la foto, un velo del más oscuro de los dos y la firma en el más claro.
-  const [dark, light] = lum(bg) < lum(ink) ? [bg, ink] : [ink, bg]
+  const [dark, light] = luminance(bg) < luminance(ink) ? [bg, ink] : [ink, bg]
   const hero = frame('id-portada', ROOT, { w: W, h: 900, fill: dark, clip: true }, 'Portada')
   // En lo de Dani, la portada tipográfica del kit: la marca sobre el negro, sin foto.
   if (!personal) {
@@ -105,7 +101,7 @@ function identityPage(id: Identity, kind: Kind, judged: { list: Proposal[]; best
   const idea = section('idea', 'Idea', id.idea)
   const notas = row('id-idea-notas', idea, 24)
   for (const [k, [h, t]] of ([['La metáfora', m(id)], ['La cultura', id.cultura], ['El tono', id.tono]] as const).entries()) {
-    const n = col(`id-idea-n${k}`, notas, 10, { w: 304, sizeW: 'fixed', stroke: ink, strokeWidth: 0 })
+    const n = col(`id-idea-n${k}`, notas, 10, { w: 304, sizeW: 'fixed' })
     add('rect', `id-idea-n${k}-r`, n, { w: 304, h: 1, fill: ink }, 'Filete')
     text(`id-idea-n${k}-h`, n, h, 15, { w: 304, fontWeight: 600 })
     text(`id-idea-n${k}-t`, n, t, 15, { w: 304 })
@@ -211,7 +207,7 @@ function identityPage(id: Identity, kind: Kind, judged: { list: Proposal[]; best
     text(`id-voz-${k}-h`, c, h, 15, { w: 472, fontWeight: 600 })
     list.forEach((f, i) => {
       add('rect', `id-voz-${k}-r${i}`, c, { w: 472, h: 1, fill: ink }, 'Filete')
-      text(`id-voz-${k}-${i}`, c, k ? f : `«${f}»`, 22, { w: 472, fontFamily: k ? body : display, fontWeight: k ? 400 : 500, lineHeight: 1.25, ...(k ? { opacity: 1 } : {}) })
+      text(`id-voz-${k}-${i}`, c, k ? f : `«${f}»`, 22, { w: 472, fontFamily: k ? body : display, fontWeight: k ? 400 : 500, lineHeight: 1.25 })
     })
   }
 

@@ -32,7 +32,7 @@ const SOBRA = new Set(['cristal', 'halo', 'degradado', 'glifo', 'icono-en-cuadro
  * la tarjeta, la web o el botón que los llevan son contenido. */
 const BORRABLES = new Set(['eyebrow', 'insignia', 'glifo', 'icono-en-cuadro', 'numeracion'])
 
-export const sobrantes = (doc: Doc, prompt: string) => tells(doc, prompt).filter((t) => SOBRA.has(t.rule) && t.id)
+const sobrantes = (doc: Doc, prompt: string) => tells(doc, prompt).filter((t) => SOBRA.has(t.rule) && t.id)
 /** Los ids que una resta puede borrar aunque lleven texto. */
 export const borrables = (doc: Doc, prompt: string) => new Set(sobrantes(doc, prompt).filter((t) => BORRABLES.has(t.rule)).map((t) => t.id))
 

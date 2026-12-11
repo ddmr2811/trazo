@@ -7,7 +7,7 @@ import { chapter, index } from './carta.ts'
 /** Nodo a crear: lo que no se diga toma el valor por defecto de su tipo. Los padres van antes que los hijos. */
 export type NodeSpec = Partial<TNode> & { id: string; type: NodeType; parent: string }
 
-export interface BuildCtx {
+interface BuildCtx {
   doc: Doc
   id: string
   parent: TNode

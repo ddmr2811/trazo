@@ -2,12 +2,10 @@ import { memo, useEffect, useRef, type CSSProperties } from 'react'
 import { getState, commit, setState, useStore } from '../store.ts'
 import { useOverride } from '../overrides.ts'
 import { updateNode, type TNode } from '../doc.ts'
-import { dotsCss, modeOf, nodeTransform, paintCss, panelOff } from '../paint.ts'
+import { LOCAL_FONTS, dotsCss, modeOf, nodeTransform, paintCss, panelOff } from '../paint.ts'
 import { imgUrl } from '../treat.ts'
 import { mixOklab, withAlpha } from '../../shared/color.ts'
 import { controlBox, glassStyle } from '../glass.ts'
-
-export { dotsCss, nodeTransform, paintCss }
 
 export const FONT_CSS: Record<string, string> = {
   Geist: "'Geist Variable', system-ui, sans-serif",
@@ -24,25 +22,16 @@ export const FONT_CSS: Record<string, string> = {
   Literata: "'Literata Variable', Georgia, serif",
 }
 
-/** Fuentes que sirve Trazo desde public/fonts (variables, 100–900). Doto deja fuera el punto medio (U+00B7) a propósito. */
-export { LOCAL_FONTS } from '../paint.ts'
-import { LOCAL_FONTS } from '../paint.ts'
 export const fontFace = (family: string, src: string) =>
   `@font-face{font-family:'${family}';src:url(${src}) format('woff2-variations');font-weight:100 900;font-display:swap${LOCAL_FONTS[family].range ? `;unicode-range:${LOCAL_FONTS[family].range}` : ''}}`
-
-/** Las imágenes externas pasan por el servidor para ser del mismo origen (exportar PNG). */
-export const imgSrc = (src: string) => imgUrl(src)
 
 export function shadowCss(n: TNode) {
   const s = n.shadow
   return s ? `${s.x}px ${s.y}px ${s.blur}px ${s.color}` : undefined
 }
 
-
-
-
 /** Letra; con rellenos, el degradado recortado a las letras (background-clip: text), como en la exportación. */
-export function textStyle(n: TNode, mode?: string): CSSProperties {
+function textStyle(n: TNode, mode?: string): CSSProperties {
   const grad = n.type === 'text' && n.fills?.some((p) => !p.mode || p.mode === mode)
   return {
     color: n.fill,
@@ -121,7 +110,7 @@ export const NodeView = memo(function NodeView({ id }: { id: string }) {
 })
 
 /** Trazado: su «d» estirado a la caja del nodo; el grosor no se deforma. Al crearse, se dibuja a sí mismo. */
-export function PathSvg({ n, draw, fillAlpha = 1 }: { n: TNode; draw?: number; fillAlpha?: number }) {
+function PathSvg({ n, draw, fillAlpha = 1 }: { n: TNode; draw?: number; fillAlpha?: number }) {
   const [vw, vh] = n.vb ?? [n.w || 1, n.h || 1]
   const stroke = n.strokeWidth > 0 ? n.stroke : draw !== undefined ? 'var(--accent)' : 'none'
   return (

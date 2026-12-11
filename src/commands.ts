@@ -6,7 +6,9 @@ import { importSvg } from './vector.ts'
 import { detach, makeInstance, switchVariant, variantOptions } from './components.ts'
 import { exportHtml, exportPng, openDoc, saveDoc } from './io.ts'
 import { embedSave } from './embed.ts'
-import { deleteSelection, duplicateSelection, zoomBy, zoomToFit } from './keys.ts'
+import { deleteSelection, duplicateSelection, viewCenter, zoomBy, zoomToFit } from './keys.ts'
+import { exportPdf, present, shareLink } from './share.ts'
+import { exportReactZip, importFile } from './importers.ts'
 
 const editable = () => !getState().aiBusy && !getState().embed.readOnly
 const sel = () => getState().selection
@@ -77,11 +79,11 @@ export function commands(): Command[] {
     { label: 'Alejar', keys: 'Ctrl+−', run: () => zoomBy(0.8) },
     { label: 'Exportar frame a PNG', keys: 'Ctrl+Mayús+E', run: exportPng },
     { label: 'Exportar frame a HTML/CSS', run: exportHtml },
-    { label: 'Exportar página a PDF', run: () => import('./share.ts').then((m) => m.exportPdf()) },
-    { label: 'Presentar (diapositivas)', keys: 'Ctrl+Alt+Intro', run: () => import('./share.ts').then((m) => m.present(0)) },
-    { label: 'Compartir: crear enlace de solo lectura', run: () => import('./share.ts').then(async (m) => { const u = await m.shareLink(); navigator.clipboard?.writeText(u); prompt('Enlace de solo lectura (copiado):', u) }) },
-    { label: 'Exportar frame a React + Tailwind', run: () => import('./importers.ts').then((m) => m.exportReactZip()) },
-    { label: 'Importar archivo (SVG, tokens.css, componente)…', run: () => import('./importers.ts').then((m) => m.importFile()) },
+    { label: 'Exportar página a PDF', run: exportPdf },
+    { label: 'Presentar (diapositivas)', keys: 'Ctrl+Alt+Intro', run: () => present(0) },
+    { label: 'Compartir: crear enlace de solo lectura', run: async () => { const u = await shareLink(); navigator.clipboard?.writeText(u); prompt('Enlace de solo lectura (copiado):', u) } },
+    { label: 'Exportar frame a React + Tailwind', run: exportReactZip },
+    { label: 'Importar archivo (SVG, tokens.css, componente)…', run: importFile },
     ...(EMBEDDED ? [{ label: 'Guardar', keys: 'Ctrl+S', run: embedSave }] : [
       { label: 'Guardar', keys: 'Ctrl+S', run: saveDoc },
       { label: 'Abrir', keys: 'Ctrl+O', run: openDoc },
@@ -161,12 +163,6 @@ export function setVariant(instId: string, prop: string, value: string) {
 
 // ───────────────────────── Vectores ─────────────────────────
 
-function viewCenter() {
-  const el = document.querySelector('.canvas')!.getBoundingClientRect()
-  const c = getState().camera
-  return { x: (el.width / 2 - c.x) / c.z, y: (el.height / 2 - c.y) / c.z }
-}
-
 /** Icono de Lucide como trazado de 32 px: dentro del frame seleccionado o en el centro de la vista. */
 export function insertIcon(name: string, path: string) {
   if (!editable()) return
@@ -192,7 +188,7 @@ export function importSvgText(text: string) {
   return true
 }
 
-export function importSvgFile() {
+function importSvgFile() {
   const input = document.createElement('input')
   input.type = 'file'
   input.accept = '.svg,image/svg+xml'

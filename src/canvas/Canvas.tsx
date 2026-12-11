@@ -9,8 +9,8 @@ import { finishPen, setWorldSubs, worldSubs } from '../vector.ts'
 import type { Sub } from '../../shared/path.ts'
 import { shownBounds } from '../overrides.ts'
 
-export const MIN_Z = 0.02
-export const MAX_Z = 64
+const MIN_Z = 0.02
+const MAX_Z = 64
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 
 export function zoomAt(px: number, py: number, z2: number) {
@@ -263,7 +263,7 @@ export function Canvas() {
         y2 = g.sy + Math.sign(y2 - g.sy || 1) * m
       }
       const box = { x: Math.round(Math.min(g.sx, x2)), y: Math.round(Math.min(g.sy, y2)), w: Math.max(1, Math.round(Math.abs(x2 - g.sx))), h: Math.max(1, Math.round(Math.abs(y2 - g.sy))) }
-      setState({ doc: updateNode(g.before === s.doc ? s.doc : s.doc, g.id, { x: box.x - g.parent.x, y: box.y - g.parent.y, w: box.w, h: box.h }) })
+      setState({ doc: updateNode(s.doc, g.id, { x: box.x - g.parent.x, y: box.y - g.parent.y, w: box.w, h: box.h }) })
     } else if (g.kind === 'marquee') {
       const m = { x: Math.min(g.sx, w.x), y: Math.min(g.sy, w.y), w: Math.abs(w.x - g.sx), h: Math.abs(w.y - g.sy) }
       const inside = s.doc.root.filter((id) => {
@@ -301,9 +301,7 @@ export function Canvas() {
         }
       }
       commit(d, g.before)
-    } else if (g.kind === 'rotate' || g.kind === 'pathpt') {
-      commit(s.doc, g.before)
-    } else if (g.kind === 'resize') {
+    } else if (g.kind === 'rotate' || g.kind === 'pathpt' || g.kind === 'resize') {
       commit(s.doc, g.before)
     } else if (g.kind === 'create') {
       const n = s.doc.nodes[g.id]

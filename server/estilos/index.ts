@@ -20,7 +20,7 @@ export interface Estilo {
 export const ESTILOS: Estilo[] = [cartaRestaurante, apple, glass]
 
 /** Valor de `doc.style` para no aplicar ningún estilo ni detectarlo. */
-export const NINGUNO = 'ninguno'
+const NINGUNO = 'ninguno'
 
 /** El estilo elegido en el documento; si no hay, el que detecte la petición. */
 export function elegirEstilo(elegido: string | undefined, prompt: string): Estilo | null {

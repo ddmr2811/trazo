@@ -4,15 +4,15 @@
 // absolutas): sirve para comparar antes y después y para la revisión automática tras generar.
 import type { Doc, Paint, TNode } from '../shared/ops.ts'
 import { resolveVars } from '../src/components.ts'
-import { mixOklab } from '../shared/color.ts'
+import { contrast, mixOklab } from '../shared/color.ts'
 import { sinApertura } from './ortografia.ts'
-import { pageToggle, panelOff } from '../src/paint.ts'
+import { modeOf, paintsIn, panelOff } from '../src/paint.ts'
 import type { RefAllow } from './ref-web.ts'
 import type { Calco } from './brujula.ts'
 
 export interface Tell { rule: string; id: string; what: string }
 
-const RULES: Record<string, string> = {
+export const RULE_NAMES: Record<string, string> = {
   eyebrow: 'U1 eyebrow: texto pequeño en mayúsculas o espaciado encima de un título',
   numeracion: 'U2 numeración decorativa (01, 02…)',
   subtitulos: 'U3 subtítulo gris bajo cada título',
@@ -46,7 +46,6 @@ const RULES: Record<string, string> = {
   'letra-marca': 'Letra de marca o de pago (de un DESIGN.md de la brújula): cámbiala por una libre',
   inspiracion: 'Imagen de una idea «solo inspiración» incrustada: su idea sí, su imagen no',
 }
-export const RULE_NAMES = RULES
 
 const hasAlpha = (c: string) => /^#[0-9a-f]{8}$/i.test(c) && parseInt(c.slice(7), 16) < 0xe6 && parseInt(c.slice(7), 16) > 0x08
 const isGray = (c: string) => {
@@ -176,18 +175,10 @@ function anticalco(doc: Doc, web: TNode[], texts: TNode[], b: NonNullable<TellOp
 /** Texto de fondo (un ASCII que rellena una forma, un patrón): se sale y se pisa a propósito. */
 const deco = (n: TNode) => n.type === 'text' && n.text.length > 300 && n.opacity < 0.9
 /** Raíz de la página «Identidad» (server/identidad.ts): es una hoja de marca, no la web. */
-export const IDENTITY = 'id-pagina'
+const IDENTITY = 'id-pagina'
 type Box = { x: number; y: number; w: number; h: number }
 const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255)
 const alpha = (c: string) => (c.length === 9 ? parseInt(c.slice(7), 16) / 255 : 1)
-const lum = (c: number[]) => { const [r, g, b] = c.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
-/** Contraste WCAG del texto (con su transparencia) sobre un fondo opaco. */
-export function contrast(fg: string, bg: string, opacity = 1) {
-  const a = alpha(fg) * opacity
-  const f = rgb(fg).map((v, i) => v * a + rgb(bg)[i] * (1 - a))
-  const [l1, l2] = [lum(f), lum(rgb(bg))].sort((x, y) => y - x)
-  return (l1 + 0.05) / (l2 + 0.05)
-}
 const solid = (n: TNode): string | null => {
   const c = n.fills?.length ? (n.fills.length === 1 && n.fills[0].type === 'solid' ? n.fills[0].from : null) : n.fill
   return c && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(c) && alpha(c) > 0.9 && n.opacity > 0.9 ? c.slice(0, 7) : null
@@ -203,10 +194,7 @@ const onto = (a: RGBA, b: RGBA): RGBA => {
   return o ? [0, 1, 2].map((i) => (a[i] * a[3] + b[i] * b[3] * (1 - a[3])) / o).concat(o) as RGBA : [0, 0, 0, 0]
 }
 /** Las paradas de un relleno (from y to si no las tiene). */
-export const stopsOf = (p: Paint) => (p.stops?.length ? p.stops.map((x) => ({ c: toRgba(x.color), at: x.at / 100 })) : [{ c: toRgba(p.from), at: 0 }, { c: toRgba(p.to ?? p.from), at: 1 }])
-const paintsIn = (f: Paint[] | undefined, m: string) => (f ?? []).filter((p) => !p.mode || p.mode === m)
-/** El modo en el que se ve un nodo: el de su frame con themeMode o el que se mide. */
-const modeIn = (d: Doc, n: TNode, m: string) => { for (let x: TNode | undefined = n; x; x = x.parent ? d.nodes[x.parent] : undefined) if (x.themeMode && !(x.parent === null && pageToggle(d, x))) return x.themeMode; return m }
+const stopsOf = (p: Paint) => (p.stops?.length ? p.stops.map((x) => ({ c: toRgba(x.color), at: x.at / 100 })) : [{ c: toRgba(p.from), at: 0 }, { c: toRgba(p.to ?? p.from), at: 1 }])
 /** El color de una capa en un punto de su caja (como lo pinta CSS: premultiplicado). */
 function layerAt(p: Paint, x: number, y: number, w: number, h: number): RGBA | null {
   if (p.type === 'grain') return null
@@ -283,9 +271,9 @@ function geometry(doc: Doc, all: TNode[], pos: (n: TNode) => { x: number; y: num
         const under = stack.filter((n) => { const nb = box(n); return pt.x >= nb.x && pt.x <= nb.x + nb.w && pt.y >= nb.y && pt.y <= nb.y + nb.h })
         if (under.some((n) => n.type === 'image')) { worst = Infinity; break }
         let bg: RGBA = [1, 1, 1, 1]
-        for (const n of under) { const nm = dm.nodes[n.id] ?? n; const nb = box(n); const c = colorAt(nm, modeIn(dm, n, m), pt.x - nb.x, pt.y - nb.y); bg = onto([c[0], c[1], c[2], c[3] * nm.opacity], bg) }
+        for (const n of under) { const nm = dm.nodes[n.id] ?? n; const nb = box(n); const c = colorAt(nm, modeOf(dm, n.id), pt.x - nb.x, pt.y - nb.y); bg = onto([c[0], c[1], c[2], c[3] * nm.opacity], bg) }
         const hex = toHex(bg)
-        const fgs = paintsIn(tm.fills, modeIn(dm, tm, m)).filter((p) => p.type !== 'grain').flatMap((p) => stopsOf(p).map((x) => toHex(onto(x.c, bg)))) 
+        const fgs = paintsIn(tm.fills, modeOf(dm, tm.id)).filter((p) => p.type !== 'grain').flatMap((p) => stopsOf(p).map((x) => toHex(onto(x.c, bg))))
         const ink = /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(tm.fill) ? (st ? mixOklab(st, 0.56, tm.fill.slice(0, 7)) : tm.fill) : null
         for (const fg of fgs.length ? fgs : ink ? [ink] : []) worst = Math.min(worst, contrast(fg, hex, tm.opacity))
       }
@@ -375,11 +363,4 @@ function geometry(doc: Doc, all: TNode[], pos: (n: TNode) => { x: number; y: num
       if (p.clip) break
     }
   }
-}
-
-/** Recuento por regla y total. */
-export function tellCount(list: Tell[]) {
-  const by: Record<string, number> = {}
-  for (const t of list) by[t.rule] = (by[t.rule] ?? 0) + 1
-  return { total: list.length, by }
 }

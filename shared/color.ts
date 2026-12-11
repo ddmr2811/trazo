@@ -23,3 +23,18 @@ export function mixOklab(a: string, p: number, b: string): string {
 }
 /** Un color con transparencia: color-mix(in oklab, c p, transparent) es el mismo color con alfa p. */
 export const withAlpha = (c: string, p: number) => `${c.slice(0, 7)}${Math.round(p * 255).toString(16).padStart(2, '0')}`
+
+const rgb01 = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255)
+const alpha01 = (c: string) => (c.length === 9 ? parseInt(c.slice(7), 16) / 255 : 1)
+export const luminance = (c: string | number[]) => {
+  const [r, g, b] = (typeof c === 'string' ? rgb01(c) : c).map(toLin)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+/** Contraste WCAG del texto (con su transparencia) sobre un fondo opaco. */
+export function contrast(fg: string, bg: string, opacity = 1) {
+  const a = alpha01(fg) * opacity
+  const b = rgb01(bg)
+  const f = rgb01(fg).map((v, i) => v * a + b[i] * (1 - a))
+  const [l1, l2] = [luminance(f), luminance(b)].sort((x, y) => y - x)
+  return (l1 + 0.05) / (l2 + 0.05)
+}

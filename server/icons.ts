@@ -8,7 +8,7 @@ const DIR = new URL('../node_modules/lucide-react/dist/esm/icons/', import.meta.
 let names: string[] | null = null
 const cache = new Map<string, { path: string; vb: [number, number] } | null>()
 
-export function iconNames() {
+function iconNames() {
   return (names ??= readdirSync(DIR).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4)).sort())
 }
 

@@ -1,26 +1,26 @@
 // Guardar, abrir y exportar.
 import { toPng } from 'html-to-image'
 import { docSchema } from '../shared/ops.ts'
-import { getState, restore, setState } from './store.ts'
+import { getState, restore } from './store.ts'
 import { normalizeDoc, topFrame, type Doc, type TNode } from './doc.ts'
 import { bakeTreated } from './treat.ts'
-import { GF_WGHT, pageToggle, paintsIn } from './paint.ts'
+import { LOCAL_FONTS, dotsCss, googleFontsUrl, nodeTransform, pageToggle, paintCss, paintsIn } from './paint.ts'
 import { controlCss, glassRules } from './glass.ts'
 import { MOTION_CSS, MOTION_JS, motionMarks, splitWords } from '../shared/motion.ts'
 import { sinTilde } from '../shared/nombre.ts'
-import { FONT_CSS, LOCAL_FONTS, dotsCss, fontFace, nodeTransform, paintCss, shadowCss } from './canvas/NodeView.tsx'
+import { FONT_CSS, fontFace, shadowCss } from './canvas/NodeView.tsx'
 
 /** Flecha ↗ de los enlaces de fuera, como máscara (toma el color del texto). */
 const ARROW = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M5 3h8v8h-2V6.4l-6.3 6.3-1.4-1.4L9.6 5H5z"/></svg>')}")`
 
-function download(name: string, blob: Blob) {
+export function download(name: string, blob: Blob) {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = name
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
 }
-const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'trazo'
+export const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'trazo'
 
 export function saveDoc() {
   const d = getState().doc
@@ -39,7 +39,6 @@ export function openDoc() {
       if (!r.success) throw new Error(r.error.issues[0]?.message)
       const doc = normalizeDoc(r.data as Doc)
       restore((st) => ({ doc, past: [...st.past, st.doc], future: [], selection: [] }))
-      setState({ selection: [] })
       window.dispatchEvent(new Event('trazo:fit'))
     } catch (e) {
       alert(`No se pudo abrir: ${(e as Error).message}`)
@@ -94,7 +93,7 @@ for (const a of links) { const t = document.getElementById(a.getAttribute('href'
 `
 
 /** Las fuentes propias van en el HTML: incrustadas (`embedded`, data: URL) o enlazadas a este servidor. */
-export function frameToHtml(doc: Doc, id: string, embedded: Record<string, string> = {}): string {
+function frameToHtml(doc: Doc, id: string, embedded: Record<string, string> = {}): string {
   // Todo lo que sale en la web pasa por aquí: el nombre de Dani, sin tilde (regla fija), aunque el documento lo traiga.
   const esc = (s: string) => sinTilde(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
   const cls = (n: TNode) => `n-${n.id}`
@@ -134,7 +133,6 @@ export function frameToHtml(doc: Doc, id: string, embedded: Record<string, strin
   const kids = (n: TNode) => n.children.map((c) => doc.nodes[c]).filter((x): x is TNode => !!x && !x.hidden)
   /** El campo de un nodo: el suyo o, en una instancia, el de su componente principal. */
   const inputOf = (n: TNode) => n.web?.input ?? (n.instanceOf ? doc.nodes[n.instanceOf]?.web?.input : undefined)
-  /** El check de una opción: un círculo o cuadradito de 16–32 px en una esquina de la tarjeta. */
   /** El check de una opción (círculo o cuadradito de 14–32 px cerca de la esquina de arriba a la izquierda). */
   const checkOf = (n: TNode): TNode | undefined => (inputOf(n)?.type === 'radio' || inputOf(n)?.type === 'checkbox')
     ? kids(n).find((k) => (k.type === 'ellipse' || k.type === 'frame' || k.type === 'rect') && k.w >= 14 && k.w <= 32 && Math.abs(k.w - k.h) < 2 && k.x <= 28 && k.y <= 28)
@@ -244,7 +242,11 @@ export function frameToHtml(doc: Doc, id: string, embedded: Record<string, strin
       const [vw, vh] = n.vb ?? [n.w || 1, n.h || 1]
       return `${pad}<svg class="${cls(n)}"${mattr(nid)} viewBox="0 0 ${vw} ${vh}" preserveAspectRatio="none" aria-hidden="true"><path d="${esc(n.path ?? '')}" fill="${n.fill === 'transparent' ? 'none' : n.fill}"${['fill', 'stroke'].some((k) => n.bind?.[k] && colorVars.has(n.bind[k])) ? ` style="${(['fill', 'stroke'] as const).filter((k) => n.bind?.[k] && colorVars.has(n.bind[k])).map((k) => `${k}:var(--v-${n.bind![k]})`).join(';')}"` : ''} fill-rule="${n.fillRule ?? 'nonzero'}" stroke="${n.strokeWidth > 0 ? n.stroke : 'none'}" stroke-width="${n.strokeWidth}" stroke-linecap="${n.cap ?? 'round'}" stroke-linejoin="${n.join ?? 'round'}" vector-effect="non-scaling-stroke"/></svg>\n`
     }
-    if (n.type === 'image') return `${pad}<img class="${cls(n)}"${mattr(nid).replace(/ style="([^"]*)"/, '')} src="${esc(n.src)}" alt="${esc(n.name)}" style="object-fit:cover${/ style="([^"]*)"/.exec(mattr(nid))?.[1] ? ';' + / style="([^"]*)"/.exec(mattr(nid))![1] : ''}">\n`
+    if (n.type === 'image') {
+      const ma = mattr(nid)
+      const st = / style="([^"]*)"/.exec(ma)?.[1]
+      return `${pad}<img class="${cls(n)}"${ma.replace(/ style="([^"]*)"/, '')} src="${esc(n.src)}" alt="${esc(n.name)}" style="object-fit:cover${st ? ';' + st : ''}">\n`
+    }
     // Campos reales (web.input): el control va encima de lo dibujado; el texto de ejemplo pasa a ser su placeholder.
     const field = fieldOf(n)
     // Botón de tema (web.theme), pestaña (web.tab) o flecha de un carrusel (web.scroll): un botón real encima de lo dibujado.
@@ -274,10 +276,9 @@ export function frameToHtml(doc: Doc, id: string, embedded: Record<string, strin
   const respJs = mob ? `<script>(()=>{const d=document.querySelector('.v-desk');const W=${Math.ceil(frame.w)};const fit=()=>{d.style.zoom=innerWidth>760&&innerWidth<W?String(innerWidth/W):''};addEventListener('resize',fit);fit()})()</script>\n` : ''
   // Pestañas y carruseles: un panel cada vez; las flechas desplazan el carril.
   const uiJs = tabs.length || nodesIn.some((x) => x.web?.scroll) ? `<script>(()=>{document.querySelectorAll('[data-tab]').forEach((b)=>b.addEventListener('click',()=>{const g=b.dataset.tab,i=b.dataset.i;document.querySelectorAll('[data-tab="'+CSS.escape(g)+'"]').forEach((x)=>x.setAttribute('aria-selected',String(x.dataset.i===i)));document.querySelectorAll('[data-panel="'+CSS.escape(g)+'"]').forEach((p)=>{p.hidden=p.dataset.i!==i})}));document.querySelectorAll('[data-scroll]').forEach((b)=>b.addEventListener('click',()=>{const t=document.querySelector('.n-'+CSS.escape(b.dataset.scroll));if(t)t.scrollBy({left:Number(b.dataset.dir)*t.clientWidth*0.8,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}))})()</script>\n` : ''
-  const fonts = new Set<string>()
-  Object.values(doc.nodes).forEach((n) => n.type === 'text' && fonts.add(n.fontFamily))
-  const gf = [...fonts].filter((f) => !LOCAL_FONTS[f]).map((f) => `family=${f.replace(/ /g, '+')}:wght@${GF_WGHT[f] ?? '300..800'}`).join('&')
-  const faces = [...fonts].filter((f) => LOCAL_FONTS[f]).map((f) => fontFace(f, embedded[f] ?? `${location.origin}/fonts/${LOCAL_FONTS[f].file}`))
+  const fonts = [...new Set(Object.values(doc.nodes).filter((n) => n.type === 'text').map((n) => n.fontFamily))]
+  const gf = googleFontsUrl(fonts)
+  const faces = fonts.filter((f) => LOCAL_FONTS[f]).map((f) => fontFace(f, embedded[f] ?? `${location.origin}/fonts/${LOCAL_FONTS[f].file}`))
   // Con botón de tema: la elección guardada o la del sistema, antes de pintar (sin destello del otro tema).
   const themeHead = toggles ? `<script>try{const s=localStorage.getItem('trazo-tema');document.documentElement.dataset.theme=s&&${JSON.stringify(modes)}.includes(s)?s:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){}</script>\n` : ''
   const themeJs = toggles ? `<script>(()=>{const d=document.documentElement,ms=${JSON.stringify(modes)},bs=document.querySelectorAll('[data-theme-toggle]');const set=(m)=>{d.dataset.theme=m;const nx=ms[(ms.indexOf(m)+1)%ms.length];bs.forEach((b)=>b.setAttribute('aria-label',nx==='dark'?'Cambiar a modo oscuro':nx==='light'?'Cambiar a modo claro':'Cambiar a '+nx))};bs.forEach((b)=>b.addEventListener('click',()=>{const m=ms[(ms.indexOf(d.dataset.theme)+1)%ms.length];try{localStorage.setItem('trazo-tema',m)}catch(e){}set(m)}));set(d.dataset.theme||${JSON.stringify(def)})})()</script>\n` : ''
@@ -288,7 +289,7 @@ export function frameToHtml(doc: Doc, id: string, embedded: Record<string, strin
 ${themeHead}
 <meta name="viewport" content="${mob ? 'width=device-width, initial-scale=1' : `width=${Math.ceil(frame.w)}`}">
 <title>${esc(frame.name)}</title>
-${gf ? `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${gf}&display=swap">` : ''}
+${gf ? `<link rel="stylesheet" href="${gf}">` : ''}
 <style>
 ${faces.join('\n')}
 *{box-sizing:border-box}
@@ -348,7 +349,7 @@ export async function exportHtml() {
 }
 
 /** Las letras propias de Trazo (Hanken Grotesk, Doto Trazo) que usa el documento, como data URL. */
-export async function embeddedFonts(d: Doc): Promise<Record<string, string>> {
+async function embeddedFonts(d: Doc): Promise<Record<string, string>> {
   const used = new Set(Object.values(d.nodes).filter((n) => n.type === 'text').map((n) => n.fontFamily))
   const embedded: Record<string, string> = {}
   for (const f of used) {

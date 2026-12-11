@@ -35,7 +35,7 @@ export function panelOff(doc: Doc, n: TNode): boolean {
 }
 
 /** Grano de película hecho con ruido SVG (feTurbulence), del color pedido: nada de imágenes de fuera. */
-export function grainCss(color: string, amount = 0.06) {
+function grainCss(color: string, amount = 0.06) {
   const [r, g, b] = [1, 3, 5].map((i) => (parseInt(color.slice(i, i + 2), 16) / 255).toFixed(3))
   const a = Math.min(0.3, Math.max(0, amount))
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='g' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} ${(a * 2.4).toFixed(3)} 0 0 0 ${(-a * 0.6).toFixed(3)}'/></filter><rect width='100%' height='100%' filter='url(#g)'/></svg>`
@@ -61,7 +61,7 @@ export function paintCss(n: TNode, mode?: string, base: string = n.fill) {
 }
 
 /** Pesos que tiene cada familia en Google Fonts (si se pide un rango que no tiene, no carga). */
-export const GF_WGHT: Record<string, string> = { 'Instrument Sans': '400..700', 'Familjen Grotesk': '400..700', 'Bricolage Grotesque': '200..800', 'Schibsted Grotesk': '400..900', Literata: '200..900' }
+const GF_WGHT: Record<string, string> = { 'Instrument Sans': '400..700', 'Familjen Grotesk': '400..700', 'Bricolage Grotesque': '200..800', 'Schibsted Grotesk': '400..900', Literata: '200..900' }
 /** La hoja de Google Fonts para unas familias (sin las que solo están en Trazo, como Doto Trazo). */
 export function googleFontsUrl(families: string[]): string | null {
   const gf = families.filter((f) => !LOCAL_FONTS[f]).map((f) => `family=${f.replace(/ /g, '+')}:wght@${GF_WGHT[f] ?? '300..800'}`).join('&')

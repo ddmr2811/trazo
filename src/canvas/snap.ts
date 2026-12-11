@@ -25,16 +25,16 @@ const ys = (r: Rect) => [r.y, r.y + r.h / 2, r.y + r.h]
 
 /** Ajusta una caja que se mueve. Devuelve el desplazamiento corrector y las guías. */
 export function snapMove(box: Rect, targets: Rect[], threshold: number) {
-  let bx = { d: Infinity, v: 0 }
-  let by = { d: Infinity, v: 0 }
+  let bx = Infinity
+  let by = Infinity
   for (const t of targets) {
-    for (const a of xs(box)) for (const b of xs(t)) if (Math.abs(b - a) < Math.abs(bx.d) && Math.abs(b - a) <= threshold) bx = { d: b - a, v: b }
-    for (const a of ys(box)) for (const b of ys(t)) if (Math.abs(b - a) < Math.abs(by.d) && Math.abs(b - a) <= threshold) by = { d: b - a, v: b }
+    for (const a of xs(box)) for (const b of xs(t)) if (Math.abs(b - a) < Math.abs(bx) && Math.abs(b - a) <= threshold) bx = b - a
+    for (const a of ys(box)) for (const b of ys(t)) if (Math.abs(b - a) < Math.abs(by) && Math.abs(b - a) <= threshold) by = b - a
   }
-  const dx = Number.isFinite(bx.d) ? bx.d : 0
-  const dy = Number.isFinite(by.d) ? by.d : 0
+  const dx = Number.isFinite(bx) ? bx : 0
+  const dy = Number.isFinite(by) ? by : 0
   const snapped = { x: box.x + dx, y: box.y + dy, w: box.w, h: box.h }
-  return { dx, dy, guides: guidesFor(snapped, targets, Number.isFinite(bx.d), Number.isFinite(by.d)) }
+  return { dx, dy, guides: guidesFor(snapped, targets, Number.isFinite(bx), Number.isFinite(by)) }
 }
 
 /** Ajusta un borde suelto (redimensionar). */

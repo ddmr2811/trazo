@@ -52,7 +52,7 @@ const AI_TIMEOUT = Number(process.env.TRAZO_AI_TIMEOUT_MS) || 60_000
 const AI_EFFORT = process.env.TRAZO_EFFORT ?? '' // vacío = normal; "high" como mucho
 if (AI_EFFORT && !['low', 'medium', 'high'].includes(AI_EFFORT)) throw new Error('TRAZO_EFFORT: solo low, medium o high')
 
-// Quién puede incrustar Trazo en un iframe (war room y su copia de pruebas).
+// Orígenes que pueden incrustar Trazo en un iframe.
 const EMBED_ORIGINS = (process.env.TRAZO_EMBED_ORIGINS ?? '').split(/[\s,]+/).filter(Boolean)
 
 const app = new Hono()
@@ -103,18 +103,24 @@ const aiRequest = z.object({
   continuar: z.boolean().optional(),
 })
 
-/** El HTML de una referencia por URL: solo https a direcciones públicas, 4 redirecciones y 5 MB como mucho. */
-async function fetchRefHtml(raw: string): Promise<string> {
+/** Petición GET a una dirección https pública (hasta 4 redirecciones, cada una comprobada con safeUrl). */
+async function fetchPublic(raw: string, headers?: Record<string, string>): Promise<Response> {
   let url = await safeUrl(raw)
   for (let hop = 0; hop < 4; hop++) {
-    const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15000), headers: { 'user-agent': 'Mozilla/5.0 Trazo' } })
+    const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15000), ...(headers && { headers }) })
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { url = await safeUrl(new URL(res.headers.get('location')!, url).toString()); continue }
-    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('html')) throw new RefError('esa dirección no devuelve una página web')
-    const buf = new Uint8Array(await res.arrayBuffer())
-    if (buf.byteLength > 5 * 1024 * 1024) throw new RefError('la página es demasiado grande')
-    return new TextDecoder().decode(buf)
+    return res
   }
-  throw new RefError('demasiadas redirecciones')
+  throw new Error('demasiadas redirecciones')
+}
+
+/** El HTML de una referencia por URL: solo https a direcciones públicas y 5 MB como mucho. */
+async function fetchRefHtml(raw: string): Promise<string> {
+  const res = await fetchPublic(raw, { 'user-agent': 'Mozilla/5.0 Trazo' }).catch((e) => { throw new RefError((e as Error).message) })
+  if (!res.ok || !(res.headers.get('content-type') ?? '').includes('html')) throw new RefError('esa dirección no devuelve una página web')
+  const buf = new Uint8Array(await res.arrayBuffer())
+  if (buf.byteLength > 5 * 1024 * 1024) throw new RefError('la página es demasiado grande')
+  return new TextDecoder().decode(buf)
 }
 
 // Imágenes propias de una web de referencia (guardadas al leerla) y su inventario, para verlo.
@@ -563,22 +569,14 @@ class ImgError extends Error {
   status: 413 | 502
   constructor(msg: string, status: 413 | 502) { super(msg); this.status = status }
 }
-/** Una imagen de fuera, por el proxy (solo direcciones públicas, como mucho 4 redirecciones y 15 MB). */
+/** Una imagen de fuera, por el proxy (solo direcciones públicas y 15 MB como mucho). */
 async function fetchImage(raw: string): Promise<{ buf: Uint8Array<ArrayBuffer>; type: string }> {
-  let url = await safeUrl(raw)
-  for (let hop = 0; hop < 4; hop++) {
-    const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15000) })
-    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
-      url = await safeUrl(new URL(res.headers.get('location')!, url).toString())
-      continue
-    }
-    const type = res.headers.get('content-type') ?? ''
-    if (!res.ok || !type.startsWith('image/')) throw new ImgError('imagen no disponible', 502)
-    const buf = new Uint8Array(await res.arrayBuffer())
-    if (buf.byteLength > 15 * 1024 * 1024) throw new ImgError('imagen demasiado grande', 413)
-    return { buf, type }
-  }
-  throw new ImgError('demasiadas redirecciones', 502)
+  const res = await fetchPublic(raw).catch((e) => { if ((e as Error).message === 'demasiadas redirecciones') throw new ImgError('demasiadas redirecciones', 502); throw e })
+  const type = res.headers.get('content-type') ?? ''
+  if (!res.ok || !type.startsWith('image/')) throw new ImgError('imagen no disponible', 502)
+  const buf = new Uint8Array(await res.arrayBuffer())
+  if (buf.byteLength > 15 * 1024 * 1024) throw new ImgError('imagen demasiado grande', 413)
+  return { buf, type }
 }
 
 // Con t (y tinta, papel y ancho), la foto sale con el tratamiento de la marca aplicado (server/tratamiento.ts).
