@@ -17,3 +17,9 @@ Fallos por regla en todas las pasadas:
 - C · B + la marca manda sobre lo de Sepal: contraste 35, cortado 7, icono-en-cuadro 4, tapado 4
 
 «Fallos de reglas»: los de server/tells.ts que no son de legibilidad (eyebrows, numeraciones, icono en cuadrito, pastillas…). «Legibilidad»: contraste, letra pequeña, solapes, tapados y cortes. «Marca del encargo»: pasadas que usan los colores de la marca dada y pasadas con titulares en serif (Fraunces, la pedida, no está entre las letras de Trazo: la más cercana es Newsreader).
+
+## Qué se queda y qué no
+- Se quedan B y C. C cumple el objetivo: con una marca violeta propia, Astra la usa en 5 de 5 pasadas (A y B: 0 de 5) y la legibilidad del caso mejora (fallos de 7,2 a 3,8 de media); sin marca, nada cambia (violeta en 0 de 5; legibilidad 5,0 frente a 5,4, dentro del ruido entre pasadas, que va de 3 a 10). B quita 362 caracteres del prompt y la legibilidad mejora en los dos casos frente a A (7,2 → 5,0 y 5,0 → 2,2).
+- Lo que empeora y no se esconde: con B aparece el «icono en cuadrito» (5 en 10 pasadas; A, 0) y en C sigue (4 en 10). En C suben las líneas no válidas del caso con marca (12 de 246): Astra pide «Fraunces», que no está entre las letras de Trazo (la lista es un contrato y no se toca), y el resto son el fallo de abajo.
+- D (con marca propia, la letra que no está en Trazo se cambia por la más parecida) y E (el icono en cuadrito en su propia línea), pensadas para esos dos empeoramientos, NO se han podido medir: el proxy devolvió 429 «model_cooldown / usage_limit_reached» para gpt-6.3-astra (reinicio en unas 4 h 13 min). Sin medida no se quedan: revertidas (los commits siguen en la historia).
+- Fallo que ya estaba (también en A), sin arreglar aquí: una instancia con "overrides" sobre "$self" rompe apply («undefined is not iterable»); cuenta como operación rechazada en todas las variantes.
