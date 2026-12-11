@@ -1,0 +1,159 @@
+[
+ {
+  "caso": "kit-violeta",
+  "rep": 0,
+  "estado": 200,
+  "modelo": "gpt-6.3-astra",
+  "segundos": 90,
+  "sistemaChars": 20820,
+  "salidaChars": 13161,
+  "ops": 53,
+  "lineasNoValidas": 0,
+  "opsRechazadas": 0,
+  "nodos": 66,
+  "tells": 5,
+  "tellsPorRegla": {
+   "contraste": 5
+  },
+  "legibilidad": 5,
+  "marcaUsada": 0,
+  "letraPedida": false,
+  "violetas": 0,
+  "letras": [
+   "Funnel Display",
+   "Geist"
+  ],
+  "usage": {
+   "completion_tokens": 4383,
+   "total_tokens": 10273,
+   "prompt_tokens": 5890,
+   "prompt_tokens_details": {
+    "cached_tokens": 0,
+    "cache_write_tokens": 0,
+    "cached_creation_tokens": 0
+   },
+   "completion_tokens_details": {
+    "reasoning_tokens": 221
+   }
+  }
+ },
+ {
+  "caso": "kit-violeta",
+  "rep": 1,
+  "estado": 200,
+  "modelo": "gpt-6.3-astra",
+  "segundos": 91,
+  "sistemaChars": 20820,
+  "salidaChars": 14053,
+  "ops": 54,
+  "lineasNoValidas": 0,
+  "opsRechazadas": 1,
+  "nodos": 73,
+  "tells": 6,
+  "tellsPorRegla": {
+   "contraste": 6
+  },
+  "legibilidad": 6,
+  "marcaUsada": 0,
+  "letraPedida": false,
+  "violetas": 0,
+  "letras": [
+   "Funnel Display",
+   "Geist"
+  ],
+  "usage": {
+   "completion_tokens": 4433,
+   "total_tokens": 10323,
+   "prompt_tokens": 5890,
+   "prompt_tokens_details": {
+    "cached_tokens": 5760,
+    "cache_write_tokens": 0,
+    "cached_creation_tokens": 0
+   },
+   "completion_tokens_details": {
+    "reasoning_tokens": 118
+   }
+  }
+ },
+ {
+  "caso": "sin-kit",
+  "rep": 0,
+  "estado": 200,
+  "modelo": "gpt-6.3-astra",
+  "segundos": 73,
+  "sistemaChars": 17985,
+  "salidaChars": 10457,
+  "ops": 42,
+  "lineasNoValidas": 0,
+  "opsRechazadas": 1,
+  "nodos": 61,
+  "tells": 5,
+  "tellsPorRegla": {
+   "icono-en-cuadro": 3,
+   "contraste": 1,
+   "cortado": 1
+  },
+  "legibilidad": 2,
+  "marcaUsada": null,
+  "letraPedida": null,
+  "violetas": 0,
+  "letras": [
+   "Bricolage Grotesque",
+   "Instrument Sans"
+  ],
+  "usage": {
+   "completion_tokens": 3544,
+   "total_tokens": 8651,
+   "prompt_tokens": 5107,
+   "prompt_tokens_details": {
+    "cached_tokens": 0,
+    "cache_write_tokens": 0,
+    "cached_creation_tokens": 0
+   },
+   "completion_tokens_details": {
+    "reasoning_tokens": 324
+   }
+  }
+ },
+ {
+  "caso": "sin-kit",
+  "rep": 1,
+  "estado": 200,
+  "modelo": "gpt-6.3-astra",
+  "segundos": 81,
+  "sistemaChars": 17985,
+  "salidaChars": 11002,
+  "ops": 41,
+  "lineasNoValidas": 2,
+  "opsRechazadas": 0,
+  "nodos": 52,
+  "tells": 5,
+  "tellsPorRegla": {
+   "icono-en-cuadro": 2,
+   "contraste": 2,
+   "cortado": 1
+  },
+  "legibilidad": 3,
+  "marcaUsada": null,
+  "letraPedida": null,
+  "violetas": 0,
+  "letras": [
+   "Bricolage Grotesque",
+   "Instrument Sans",
+   "Geist Mono"
+  ],
+  "usage": {
+   "completion_tokens": 3904,
+   "total_tokens": 9011,
+   "prompt_tokens": 5107,
+   "prompt_tokens_details": {
+    "cached_tokens": 4992,
+    "cache_write_tokens": 0,
+    "cached_creation_tokens": 0
+   },
+   "completion_tokens_details": {
+    "reasoning_tokens": 332
+   }
+  }
+ }
+]

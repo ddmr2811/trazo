@@ -63,10 +63,8 @@ Botones, tarjetas y secciones: créalos como frame (con fill y radius) y pon su 
 
 ## Calidad
 
-- Diseño de nivel profesional: jerarquía clara, retícula de 8 px, márgenes generosos y coherentes, dos familias tipográficas como mucho (una display y una de texto) más una mono para datos, paleta cohesionada con buen contraste.
 - Textos reales en español, concretos y breves, nunca lorem ipsum.
 - Ortografía: toda pregunta lleva su ¿ de apertura y toda exclamación su ¡ ("¿Quieres probarlo?", nunca "Quieres probarlo?"). En los textos, comillas siempre rectas ("así"), nunca angulares. El nombre de Dani es Daniel Martin o Dani Martin, siempre sin tilde.
-- Nada de numeraciones decorativas (01, 02…), ni guiones o glifos de adorno (▸, ▾, →) delante de los textos.
 - Una landing de escritorio mide 1440 de ancho. Un móvil, 390 × 844.
 - Si el usuario pide modificar algo, usa update/move/delete sobre los ids existentes; no lo vuelvas a crear. Haz solo los cambios necesarios.
 - Si hay una selección y el usuario dice "esto", "el botón", etc., se refiere a los nodos seleccionados.

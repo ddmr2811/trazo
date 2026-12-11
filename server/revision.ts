@@ -58,19 +58,24 @@ Responde solo la lista, en español.`
 
 /** Partes del mensaje de revisión: capturas de los frames y fallos detectados en ellos. Con `molde`, también los
  * rechazos de la lista de trabajos medidos en la web; con `critico`, la crítica de las capturas por un segundo modelo. */
-export async function reviewParts(doc: Doc, frames: string[], prompt: string, opts: TellOpts & { molde?: boolean; critico?: { nombre: string; pedir: Critico } } = {}): Promise<{ parts: Part[]; count: number; molde: number | null; critica: string | null }> {
+export async function reviewParts(doc: Doc, frames: string[], prompt: string, opts: TellOpts & { molde?: boolean; critico?: { nombre: string; pedir: Critico } } = {}): Promise<{ parts: Part[]; count: number; molde: number | null; critica: string | null; sinCaptura: string[] }> {
   const ids = framesToReview(doc, frames)
   const inside = (id: string): boolean => ids.includes(id) || (!!doc.nodes[id]?.parent && inside(doc.nodes[id].parent!))
   const found = tells(doc, prompt, opts).filter((t) => !t.id || inside(t.id))
   const parts: Part[] = []
   // Para la crítica: hasta 5 trozos del escritorio y 3 del móvil (un modelo con visión tarda más cuantas más imágenes).
   const todas: string[] = []
+  const sinCaptura: string[] = []
   for (const id of ids) {
     try {
       const imgs = await tiles(await capture(doc, id))
       todas.push(...imgs.slice(0, doc.nodes[id]?.web?.mobile || (doc.nodes[id]?.w ?? 0) <= 480 ? 3 : 5))
       parts.push({ type: 'text', text: `Captura del frame «${id}» (de arriba abajo, en ${imgs.length} trozo${imgs.length > 1 ? 's' : ''}):` }, ...imgs.map((url) => ({ type: 'image_url' as const, image_url: { url } })))
-    } catch { /* sin captura, la revisión sigue con los fallos medidos */ }
+    } catch {
+      // Sin captura, la revisión sigue con los fallos medidos y dice que esa vista no se ha podido ver.
+      sinCaptura.push(id)
+      parts.push({ type: 'text', text: `Captura del frame «${id}»: no disponible. Vista sin verificar.` })
+    }
   }
   const molde = opts.molde ? await moldeFallos(doc, ids).catch((e) => { console.warn(`molde: sin medir (${(e as Error).message})`); return null }) : null
   const t0 = Date.now()
@@ -81,7 +86,12 @@ export async function reviewParts(doc: Doc, frames: string[], prompt: string, op
     ...found.map((t) => `- ${RULE_NAMES[t.rule] ?? t.rule}: «${t.what}»${t.id ? ` (id ${t.id})` : ''}`),
     ...(molde ?? []).map((m) => `- ${REGLAS_MOLDE[m.fallo.rule]}: ${m.fallo.what} (frame ${m.id}, a ${m.ancho} px)`),
   ]
-  const list = lineas.length ? lineas.join('\n') : '- Ninguno medido; mira la captura.'
+  const vistas = ids.length - sinCaptura.length
+  const list = lineas.length ? lineas.join('\n') : vistas ? '- Ninguno medido; mira la captura.' : '- Ninguno medido.'
+  // Sin ninguna captura no se pide mirarla: se corrige lo medido y la vista queda sin verificar.
+  const mirar = vistas
+    ? `Mira ${sinCaptura.length ? 'las capturas que hay' : 'las capturas'} como lo vería Dani y corrige en una sola pasada lo que esté mal:`
+    : 'No hay ninguna captura de este diseño: la vista queda sin verificar. No supongas cómo se ve ni digas que lo has mirado; corrige en una sola pasada solo lo que se puede saber sin verla:'
   parts.push({
     type: 'text',
     text: `Revisión del diseño que acabas de hacer para: «${prompt.slice(0, 600)}».
@@ -89,7 +99,7 @@ export async function reviewParts(doc: Doc, frames: string[], prompt: string, op
 Fallos medidos:
 ${list}
 ${critica ? `\nCrítica de las capturas por un segundo modelo (${opts.critico!.nombre}), escritorio y 390 (tenla en cuenta; lo medido manda si chocan):\n${critica.trim().slice(0, 3000)}\n` : ''}${opts.allow ? '\nEs una web que ya existe («Mejorar web»): no quites secciones, textos, cifras ni imágenes de la referencia y no los reescribas; arregla el diseño. Si cambias un texto, con su línea {"op":"cambio",…}.\n' : ''}
-Mira las capturas como lo vería Dani y corrige en una sola pasada lo que esté mal: los fallos de la lista, textos que se pisan o se salen de su caja, botones cortados o fuera de su sitio, poco contraste, letra demasiado pequeña, huecos descompensados, una foto que no pega con el negocio cualquier cosa que incumpla las reglas de «Gusto» y lo que le quite el aire premium de Sepal: la marca pequeña en la portada, letra de plantilla a tamaño medio, cajitas donde iría una lista o un panel, poco aire entre tramos o fotos sin el tratamiento común. Todo texto sobre una foto se tiene que leer a la primera: si no, pásalo al papel o pon encima de la foto un rect plano de tinta con opacidad 0,3–0,5 (nunca un degradado). Usa update, move o delete sobre los ids que hay (create solo si falta algo). No rehagas lo que está bien ni cambies la dirección visual ni la idea de la marca («Marca» en el documento). Primera línea: una nota que diga qué vas a corregir; si no hay nada que corregir, solo esa nota.`,
+${mirar} los fallos de la lista, textos que se pisan o se salen de su caja, botones cortados o fuera de su sitio, poco contraste, letra demasiado pequeña, huecos descompensados, una foto que no pega con el negocio cualquier cosa que incumpla las reglas de «Gusto» y lo que le quite el aire premium de Sepal: la marca pequeña en la portada, letra de plantilla a tamaño medio, cajitas donde iría una lista o un panel, poco aire entre tramos o fotos sin el tratamiento común. Todo texto sobre una foto se tiene que leer a la primera: si no, pásalo al papel o pon encima de la foto un rect plano de tinta con opacidad 0,3–0,5 (nunca un degradado). Usa update, move o delete sobre los ids que hay (create solo si falta algo). No rehagas lo que está bien ni cambies la dirección visual ni la idea de la marca («Marca» en el documento). Primera línea: una nota que diga qué vas a corregir; si no hay nada que corregir, solo esa nota.`,
   })
-  return { parts, count: lineas.length, molde: molde ? molde.length : null, critica }
+  return { parts, count: lineas.length, molde: molde ? molde.length : null, critica, sinCaptura }
 }
