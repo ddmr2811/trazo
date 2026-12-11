@@ -26,11 +26,15 @@ export const SISTEMA_CERRADO = (doc: Doc) => `## Sistema cerrado (manda sobre «
 El documento ya tiene su sistema de diseño: úsalo tal cual. Ni colores, ni letras, ni tallas, ni radios, ni sombras, ni componentes nuevos; con variables, atado a ellas ("bind"). Si algo no cabe, se resuelve con lo que hay (otro tamaño de la escala, otro componente o una instancia).
 ${sistemaDe(doc) || '- (el documento aún no tiene sistema: usa uno solo, corto, y repítelo)'}`
 
-/** Lo que una pasada de resta puede quitar (de server/tells.ts). */
+/** Lo que una pasada de resta corrige (de server/tells.ts): guía al modelo, casi siempre con un "update". */
 const SOBRA = new Set(['cristal', 'halo', 'degradado', 'glifo', 'icono-en-cuadro', 'eyebrow', 'subtitulos', 'insignia', 'pastilla', 'estado', 'numeracion', 'staccato', 'peso-extremo', 'familias'])
+/** De eso, lo que es un adorno entero y se puede borrar. Un cristal, un halo o una pastilla se arreglan en su sitio:
+ * la tarjeta, la web o el botón que los llevan son contenido. */
+const BORRABLES = new Set(['eyebrow', 'insignia', 'glifo', 'icono-en-cuadro', 'numeracion'])
 
-/** Lo que el comprobador marca como sobrante (lo único con texto que una resta puede borrar). */
 export const sobrantes = (doc: Doc, prompt: string) => tells(doc, prompt).filter((t) => SOBRA.has(t.rule) && t.id)
+/** Los ids que una resta puede borrar aunque lleven texto. */
+export const borrables = (doc: Doc, prompt: string) => new Set(sobrantes(doc, prompt).filter((t) => BORRABLES.has(t.rule)).map((t) => t.id))
 
 export function RESTA(doc: Doc, prompt: string) {
   const fallos = sobrantes(doc, prompt).slice(0, 40)
@@ -42,8 +46,8 @@ ${fallos.length ? `Lo que el comprobador ya ve de más:\n${fallos.map((t) => `- 
 /** En una pasada de resta no se crea nada (ni frames, ni variables, ni páginas, ni marca). */
 export const soloQuita = (op: Op) => op.op === 'update' || op.op === 'move' || op.op === 'delete' || op.op === 'note' || op.op === 'cambio'
 
-/** Un borrado de la resta que se lleva contenido: algún texto suyo (o él) que el comprobador no marca como sobrante.
- * Devuelve ese texto o null si se puede borrar. */
+/** Un borrado de la resta que se lleva contenido: algún texto o imagen suyo (o él) que no es un adorno borrable.
+ * Devuelve ese texto (o «imagen …») o null si se puede borrar. */
 export function borraContenido(doc: Doc, op: Op, marcados: Set<string>): string | null {
   if (op.op !== 'delete') return null
   const textos: string[] = []
@@ -52,6 +56,7 @@ export function borraContenido(doc: Doc, op: Op, marcados: Set<string>): string 
     if (!n) return
     const ok = libre || marcados.has(id)
     if (n.type === 'text' && n.text.trim() && !ok) textos.push(n.text)
+    if (n.type === 'image' && !ok) textos.push(`imagen ${n.name}`)
     n.children.forEach((c) => walk(c, ok))
   }
   walk(op.id, false)

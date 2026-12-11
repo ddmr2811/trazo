@@ -30,7 +30,7 @@ import type { Doc, Op } from '../shared/ops.ts'
 import { ESTILOS, elegirEstilo } from './estilos/index.ts'
 import { COMPONENTS } from '../shared/components/index.ts'
 import { sinTilde } from '../shared/nombre.ts'
-import { RESTA, SISTEMA_CERRADO, borraContenido, sobrantes, soloQuita } from './pasadas.ts'
+import { RESTA, SISTEMA_CERRADO, borraContenido, borrables, soloQuita } from './pasadas.ts'
 import { chatear, completar, elegirModelo, errorDe, ErrorIA, leerProveedores, publico } from './proveedores.ts'
 import { REF_ROOT, RefError, assetDataUrl, assetFile, loadReference, referenceAllow, referenceBrief, referenceIn, referenceShots, type Inventory } from './ref-web.ts'
 
@@ -326,8 +326,8 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
     const refKey = (t: string) => t.toLowerCase().replace(/[«»“”"']/g, '').replace(/martín/g, 'martin').replace(/\s+/g, ' ').trim()
     const refKeys = inv ? new Map(inv.texts.map((t) => [refKey(t), t])) : null
     const said = new Set<string>()
-    // Pasada de resta: lo que el comprobador marca como sobrante (y lo de dentro) se puede borrar; el resto del contenido, no.
-    const marcados = new Set(resta ? sobrantes(doc as never, prompt).map((t) => t.id) : [])
+    // Pasada de resta: solo los adornos enteros que marca el comprobador (y lo de dentro) se pueden borrar; el contenido, no.
+    const marcados = resta ? borrables(doc as never, prompt) : new Set<string>()
     const parser = new OpLineParser((r) => {
       if (r.ok && r.op.op === 'component') {
         const comp = COMPONENTS[r.op.component]

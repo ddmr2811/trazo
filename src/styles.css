@@ -364,6 +364,9 @@ textarea { font: inherit; color: inherit; }
   .topbar { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); }
   .topbar .tools, .topbar .actions { min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .topbar .actions { justify-content: flex-start; }
+  /* Las listas desplazables recortarían sus menús: en móvil los menús de la barra van fijos, a todo el ancho, bajo ella. */
+  .topbar .popover { position: fixed; top: 50px; left: 8px; right: 8px; width: auto; min-width: 0; max-height: calc(100vh - 60px); overflow: auto; }
+  .topbar .model-pop { width: auto; }
 }
 .mode-pop .menu-item span { display: flex; flex-direction: column; gap: 2px; }
 .mode-pop .menu-item small { color: var(--dim); font-size: 11px; }

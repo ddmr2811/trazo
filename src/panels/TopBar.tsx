@@ -7,6 +7,7 @@ import { exportHtml, exportPng, openDoc, previewWeb, saveDoc } from '../io.ts'
 import { addImage, zoomBy, zoomToFit } from '../keys.ts'
 import { exportReactZip, importFile, importWebUrl } from '../importers.ts'
 import { runAI } from '../agent/runner.ts'
+import { modeloVigente, type ProvPublico } from '../modelos.ts'
 
 const TOOLS: { id: Tool; icon: typeof Frame; label: string; key: string }[] = [
   { id: 'select', icon: MousePointer2, label: 'Mover', key: 'V' },
@@ -117,8 +118,14 @@ export function TopBar() {
   )
 }
 
-type ProvPublico = { id: string; nombre: string; modelos: string[] }
 const proveedores: Promise<ProvPublico[]> = fetch('/api/health').then((r) => r.json()).then((j) => j.proveedores ?? []).catch(() => [])
+// Un modelo guardado que el .env ya no trae vuelve al de por defecto también en lo que se envía (si no, /api/ai da 400).
+proveedores.then((provs) => {
+  const m = getState().aiModel
+  if (!provs.length || modeloVigente(m, provs) === m) return
+  localStorage.removeItem('trazo.modelo')
+  setState({ aiModel: '' })
+})
 
 const SISTEMAS = [
   { id: 'libre', nombre: 'Libre', ayuda: 'Puede proponer colores, letras y piezas nuevas' },
@@ -134,8 +141,7 @@ function ModelBar({ open, onToggle, onClose }: { open: boolean; onToggle: () => 
   const [provs, setProvs] = useState<ProvPublico[]>([])
   useEffect(() => { proveedores.then(setProvs) }, [])
   const todos = provs.flatMap((p) => p.modelos)
-  // Un modelo guardado que ya no está en el servidor vuelve al de por defecto.
-  const cur = model && todos.includes(model) ? model : todos[0] ?? ''
+  const cur = model || todos[0] || ''
   const elegir = (m: string) => { localStorage.setItem('trazo.modelo', m); setState({ aiModel: m }) }
   const sis = (x: 'libre' | 'cerrado') => { localStorage.setItem('trazo.sistema', x); setState({ aiSistema: x }) }
   return (

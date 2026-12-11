@@ -1,7 +1,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, expect, test } from 'vitest'
-import { chatear, elegirModelo, leerProveedores } from '../server/proveedores.ts'
+import { chatear, elegirModelo, leerProveedores, publico } from '../server/proveedores.ts'
+import { modeloVigente } from '../src/modelos.ts'
 
 const abiertos: ReturnType<typeof createServer>[] = []
 /** Un servidor HTTP local que hace de proveedor (o de proxy): la frontera de red de verdad, sin simular fetch. */
@@ -58,4 +59,12 @@ test('Gemini sale por su proxy (GEMINI_PROXY) y Claude no', async () => {
   expect((await chatear(provs, { model: 'gemini-x', messages: mensajes })).json).toMatchObject({ text: 'por el proxy' })
   expect(vistos).toEqual(['http://gemini.invalid/v1/chat/completions'])
   expect((await chatear(provs, { messages: mensajes })).json).toMatchObject({ text: 'directo' })
+})
+
+test('Un modelo guardado que el .env ya no trae no se envía: va el de por defecto y no da 400', () => {
+  const provs = leerProveedores({ TRAZO_MODEL: 'claude-a', GEMINI_API_KEY: 'k', GEMINI_MODELS: 'gemini-nuevo' })
+  expect(elegirModelo(provs, 'gemini-viejo')).toBeNull() // lo que pasaba: 400
+  const m = modeloVigente('gemini-viejo', publico(provs))
+  expect(elegirModelo(provs, m)?.model).toBe('claude-a')
+  expect(modeloVigente('gemini-nuevo', publico(provs))).toBe('gemini-nuevo')
 })
