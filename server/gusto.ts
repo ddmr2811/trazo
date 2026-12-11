@@ -83,7 +83,8 @@ Nunca, en ningún encargo:
 - Eyebrows: texto pequeño en mayúsculas o espaciado encima de un título («TRATAMIENTOS», «NUESTRO EQUIPO»). El título ya dice qué es.
 - Numeraciones (01, 02, [01], «Paso 1», «§», «//») ni guiones para separar.
 - Pastillas: botones y etiquetas con los extremos redondos. Botones rectos, radio 2–6.
-- Glifos de adorno (▸ ▾ → ✦ • ★ ✓) o emojis en títulos, botones y listas; el icono metido en un cuadrito de color encima de cada tarjeta.
+- Glifos de adorno (▸ ▾ → ✦ • ★ ✓) o emojis en títulos, botones y listas.
+- Un icono metido en un cuadrito de color encima de cada tarjeta o servicio.
 - Cristal (fondos semitransparentes encima de otra cosa), halos, brillos, sombras de color, degradados (tampoco para oscurecer una foto: para eso, un rect plano de tinta con opacidad 0,3–0,5 encima), texto sobre una foto que no sea la portada.
 - Un subtítulo o una línea gris debajo de cada título o de cada tarjeta. Si hace falta, va dentro del texto.
 - Insignias sin estado real (Nuevo, Popular, Más elegido, Recomendado), cadenas de datos con «·» o «|», eslóganes a golpes («Cerca. Rápido. Tuyo.»).
