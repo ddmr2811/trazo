@@ -4,10 +4,11 @@
 // archivos: ni comandos ni escrituras. Trazo no lee credenciales: solo las imágenes de la carpeta de la sesión.
 // .env: TRAZO_AGY_BIN (el binario), TRAZO_AGY_DIR (la carpeta de la sesión), TRAZO_AGY_APPDATA (subcarpeta de datos,
 // por defecto «trazo-acp») y, si hace falta, TRAZO_AGY_PROXY (proxy HTTP local para la salida a internet).
+// Corre aislado con bubblewrap (argsCaja): solo ve su binario, su carpeta de sesión y una carpeta temporal vacía.
 import { spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, sep } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import type { Imagen, ProveedorImg } from './imagenes.ts'
 
 /** El permiso que se concede: el subagente de imágenes y leer archivos; todo lo demás, no. */
@@ -25,6 +26,27 @@ export function imagenDeSesion(carpeta: string): string | null {
   const imgs = fs.filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).map((f) => ({ f: join(carpeta, f), t: statSync(join(carpeta, f)).mtimeMs })).sort((a, z) => z.t - a.t)
   return imgs[0]?.f ?? null
 }
+
+/** Lo único que ve el proceso de Antigravity dentro de su caja (bubblewrap): el sistema en solo lectura, su binario, la
+ * carpeta de su sesión y una carpeta temporal vacía de trabajo. Nada más de /home, ni /var, ni /opt, ni /srv: ni el .env
+ * de Trazo, ni otras claves, ni la sesión de otros programas. La red se comparte (sale por el proxy local).
+ * El entorno, limpio: ni una variable del servidor (sus claves) pasa dentro. */
+export function argsCaja(o: { bin: string; dir: string; cwd: string; proxy?: string; etc?: string[] }): string[] {
+  const etc = (o.etc ?? ['/etc/resolv.conf', '/etc/hosts', '/etc/nsswitch.conf', '/etc/ssl', '/etc/ca-certificates', '/etc/pki', '/etc/passwd', '/etc/group', '/etc/localtime']).filter((e) => existsSync(e))
+  return [
+    '--die-with-parent', '--new-session', '--unshare-pid', '--unshare-ipc', '--clearenv',
+    '--ro-bind', '/usr', '/usr', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64', '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/sbin', '/sbin',
+    '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--tmpfs', '/home', '--tmpfs', '/run',
+    ...etc.flatMap((e) => ['--ro-bind', e, e]),
+    '--ro-bind', dirname(o.bin), dirname(o.bin),
+    '--bind', o.dir, o.dir,
+    '--bind', o.cwd, o.cwd, '--chdir', o.cwd,
+    '--setenv', 'HOME', o.cwd, '--setenv', 'PATH', '/usr/bin:/bin', '--setenv', 'LANG', 'C.UTF-8', '--setenv', 'TMPDIR', o.cwd,
+    ...(o.proxy ? ['--setenv', 'HTTPS_PROXY', o.proxy, '--setenv', 'HTTP_PROXY', o.proxy] : []),
+    '--',
+  ]
+}
+const BWRAP = ['/usr/bin/bwrap', '/bin/bwrap'].find((b) => existsSync(b)) ?? null
 
 const PEDIDO = (prompt: string) => `Genera exactamente UNA imagen con tu subagente de generación de imágenes a partir de esta descripción. No ejecutes comandos, no conviertas ni copies archivos y no hagas nada más: en cuanto la imagen esté generada, termina con una sola frase.
 
@@ -48,7 +70,13 @@ export function proveedorAntigravity(env: Record<string, string | undefined> = p
       await turno()
       const t0 = Date.now()
       const cwd = mkdtempSync(join(tmpdir(), 'trazo-agy-'))
-      const p = spawn(bin, ['acp', '--gemini-dir', dir, '--app-data-dir', appdata], { cwd, env: { ...process.env, ...(proxy && { HTTPS_PROXY: proxy, HTTP_PROXY: proxy }) }, stdio: ['pipe', 'pipe', 'ignore'] })
+      // Dentro de una caja de bubblewrap (TRAZO_AGY_CAJA=0 la quita, a riesgo de quien lo pida); sin bubblewrap, no arranca.
+      const acp = ['acp', '--gemini-dir', dir, '--app-data-dir', appdata]
+      const caja = env.TRAZO_AGY_CAJA !== '0'
+      if (caja && !BWRAP) { rmSync(cwd, { recursive: true, force: true }); libre(); throw new Error('antigravity: hace falta bubblewrap (bwrap) para aislarlo') }
+      const p = caja
+        ? spawn(BWRAP!, [...argsCaja({ bin, dir, cwd, proxy }), bin, ...acp], { cwd, env: {}, stdio: ['pipe', 'pipe', 'ignore'] })
+        : spawn(bin, acp, { cwd, env: { PATH: '/usr/bin:/bin', HOME: cwd, LANG: 'C.UTF-8', ...(proxy && { HTTPS_PROXY: proxy, HTTP_PROXY: proxy }) }, stdio: ['pipe', 'pipe', 'ignore'] })
       try {
         let id = 0, buf = ''
         const pend = new Map<number, { ok: (v: unknown) => void; ko: (e: Error) => void }>()

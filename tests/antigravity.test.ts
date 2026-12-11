@@ -1,9 +1,10 @@
-import { mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { expect, test } from 'vitest'
-import { imagenDeSesion, permiso } from '../server/antigravity.ts'
+import { homedir, tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
+import { describe, expect, test } from 'vitest'
+import { argsCaja, imagenDeSesion, permiso } from '../server/antigravity.ts'
 import { proveedorImagenes } from '../server/imagenes.ts'
 
 const OPCIONES = [{ optionId: 'si', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }]
@@ -34,4 +35,23 @@ test('Cadena de proveedores: si Antigravity no arranca, la imagen sale del sigui
     expect([img.proveedor, img.modelo, img.costeUsd]).toEqual(['openai', 'modelo-x', 0.02])
     expect(img.buf.equals(png)).toBe(true)
   } finally { srv.close() }
+})
+
+describe.skipIf(!existsSync('/usr/bin/bwrap'))('Antigravity corre en una caja (bubblewrap)', () => {
+  test('dentro solo se ve su carpeta de sesión y su carpeta de trabajo: ni otros archivos de casa ni las variables del servidor', () => {
+    const casa = mkdtempSync(join(homedir(), '.trazo-test-'))
+    try {
+      const sesion = join(casa, 'sesion'), fuera = join(casa, 'otro')
+      mkdirSync(sesion); mkdirSync(fuera)
+      writeFileSync(join(sesion, 'img.jpg'), 'IMAGEN')
+      writeFileSync(join(fuera, '.env'), 'CLAVE=CANARIO-SECRETO')
+      const cwd = mkdtempSync(join(tmpdir(), 'trazo-agy-test-'))
+      const dentro = (cmd: string) => spawnSync('/usr/bin/bwrap', [...argsCaja({ bin: '/usr/bin/true', dir: sesion, cwd }), '/bin/sh', '-c', cmd], { env: { ...process.env, CLIPROXY_API_KEY: 'CANARIO-ENV' }, encoding: 'utf8' })
+      expect(dentro(`cat ${join(sesion, 'img.jpg')}`).stdout).toBe('IMAGEN')
+      const env = dentro(`cat ${join(fuera, '.env')}; env`)
+      expect(env.stdout + env.stderr).not.toMatch(/CANARIO/)
+      expect(dentro(`ls -A ${homedir()}`).stdout.trim().split('\n')).toEqual([basename(casa)])
+      rmSync(cwd, { recursive: true, force: true })
+    } finally { rmSync(casa, { recursive: true, force: true }) }
+  })
 })
