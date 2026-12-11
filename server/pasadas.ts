@@ -62,3 +62,13 @@ export function borraContenido(doc: Doc, op: Op, marcados: Set<string>): string 
   walk(op.id, false)
   return textos[0] ?? null
 }
+
+/** Tras un borrado que la resta no ha podido hacer, lo de alrededor no se mueve: el hueco que iba a cerrar no existe y
+ * moverlo lo monta encima de lo que se ha quedado (un botón sobre la etiqueta que no se pudo quitar). Cuenta como mover
+ * un «update» con x o y, o un «move», de un nodo con el mismo padre que algo rechazado. */
+export function mueveAlrededor(doc: Doc, op: Op, padres: Set<string>): boolean {
+  if (op.op !== 'update' && op.op !== 'move') return false
+  if (op.op === 'update' && op.props.x === undefined && op.props.y === undefined) return false
+  const p = doc.nodes[op.id]?.parent
+  return !!p && padres.has(p)
+}

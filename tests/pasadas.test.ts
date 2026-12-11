@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { borraContenido, borrables, soloQuita, sistemaDe } from '../server/pasadas.ts'
+import { borraContenido, borrables, mueveAlrededor, soloQuita, sistemaDe } from '../server/pasadas.ts'
 import { apply } from '../server/headless.ts'
 import { emptyDoc } from '../src/doc.ts'
 import type { Op } from '../shared/ops.ts'
@@ -40,4 +40,22 @@ test('Pasada de resta: borra los adornos (la ceja, la insignia) pero nunca la we
   expect([borra('ceja'), borra('insignia')]).toEqual([null, null])
   // Llevan degradado, cristal, halo o pastilla: se arreglan con un update, no se borran con su texto.
   expect([borra('web'), borra('tarjeta'), borra('boton'), borra('aviso')].map((x) => x !== null)).toEqual([true, true, true, true])
+})
+
+test('Pasada de resta: si no puede quitar una etiqueta con texto, no mueve el botón de al lado encima de ella', async () => {
+  const { doc } = await apply({ ...emptyDoc(), name: 'Portada de ejemplo' }, [
+    { op: 'create', id: 'portada', type: 'frame', parent: null, props: { x: 0, y: 0, w: 1440, h: 900, fill: '#0e0f13' } },
+    { op: 'create', id: 'etiqueta', type: 'text', parent: 'portada', props: { x: 120, y: 600, w: 300, h: 22, text: '1 mensaje nuevo', fontSize: 15, fill: '#f2f3f5' } },
+    { op: 'create', id: 'boton', type: 'frame', parent: 'portada', props: { x: 120, y: 660, w: 240, h: 56, fill: '#ffffff' } },
+    { op: 'create', id: 'pie', type: 'frame', parent: null, props: { x: 0, y: 1000, w: 1440, h: 300, fill: '#0e0f13' } },
+    { op: 'create', id: 'enlace', type: 'text', parent: 'pie', props: { x: 120, y: 40, w: 300, h: 22, text: 'Contacto', fontSize: 15, fill: '#f2f3f5' } },
+  ])
+  // La resta quiere borrar la etiqueta (es contenido: no pasa) y subir el botón a su sitio.
+  expect(borraContenido(doc, { op: 'delete', id: 'etiqueta' } as Op, borrables(doc, ''))).toBe('1 mensaje nuevo')
+  const rodeados = new Set([doc.nodes.etiqueta.parent!])
+  expect(mueveAlrededor(doc, { op: 'update', id: 'boton', props: { y: 600 } } as Op, rodeados)).toBe(true)
+  expect(mueveAlrededor(doc, { op: 'move', id: 'boton', x: 120, y: 600 } as Op, rodeados)).toBe(true)
+  // Quitarle la sombra al botón, o mover algo de otra sección, sí.
+  expect(mueveAlrededor(doc, { op: 'update', id: 'boton', props: { shadow: null } } as Op, rodeados)).toBe(false)
+  expect(mueveAlrededor(doc, { op: 'update', id: 'enlace', props: { y: 20 } } as Op, rodeados)).toBe(false)
 })

@@ -34,7 +34,7 @@ import type { Doc, Op } from '../shared/ops.ts'
 import { ESTILOS, elegirEstilo } from './estilos/index.ts'
 import { COMPONENTS } from '../shared/components/index.ts'
 import { sinTilde } from '../shared/nombre.ts'
-import { RESTA, SISTEMA_CERRADO, borraContenido, borrables, soloQuita } from './pasadas.ts'
+import { mueveAlrededor, RESTA, SISTEMA_CERRADO, borraContenido, borrables, soloQuita } from './pasadas.ts'
 import { chatear, completar, elegirModelo, errorDe, ErrorIA, leerProveedores, publico, type Proveedor } from './proveedores.ts'
 import { cargar as cargarBrujula, guiar, hecho } from './brujula.ts'
 import { REF_ROOT, RefError, assetDataUrl, assetFile, loadReference, referenceAllow, referenceBrief, referenceIn, referenceShots, type Inventory } from './ref-web.ts'
@@ -391,6 +391,8 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
     const said = new Set<string>()
     // Pasada de resta: solo los adornos enteros que marca el comprobador (y lo de dentro) se pueden borrar; el contenido, no.
     const marcados = resta ? borrables(doc as never, prompt) : new Set<string>()
+    // Padres de lo que la resta quiso borrar y no pudo: lo de alrededor ya no se mueve (server/pasadas.ts).
+    const rodeados = new Set<string>()
     const parser = new OpLineParser((r) => {
       if (r.ok && r.op.op === 'component') {
         const comp = COMPONENTS[r.op.component]
@@ -404,7 +406,13 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
       // Pasada de resta: lo que crea algo no pasa.
       if (r.ok && resta && !soloQuita(r.op)) { later(() => send('invalid', { error: 'en una pasada de resta solo se quita: no se crea nada', line: r.line.slice(0, 300) })); return }
       const lleva = r.ok && resta ? borraContenido(doc as never, r.op, marcados) : null
-      if (lleva) { later(() => send('invalid', { error: `la pasada de resta no borra contenido («${lleva.slice(0, 60)}»)`, line: r.line.slice(0, 300) })); return }
+      if (lleva) {
+        const padre = r.ok ? doc.nodes[(r.op as { id: string }).id]?.parent : null
+        if (padre) rodeados.add(padre)
+        later(() => send('invalid', { error: `la pasada de resta no borra contenido («${lleva.slice(0, 60)}»)`, line: r.line.slice(0, 300) }))
+        return
+      }
+      if (r.ok && resta && mueveAlrededor(doc as never, r.op, rodeados)) { later(() => send('invalid', { error: 'la pasada de resta no mueve lo que rodea a algo que no ha podido quitar', line: r.line.slice(0, 300) })); return }
       if (r.ok) {
         // Fuera del estilo Glass el cristal sigue prohibido: la marca web.glass no pasa.
         if ((r.op.op === 'create' || r.op.op === 'update') && r.op.props.web?.glass && estilo?.id !== 'glass') { const { glass: _g, ...web } = r.op.props.web; r.op.props = { ...r.op.props, web } }
