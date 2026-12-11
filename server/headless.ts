@@ -96,7 +96,7 @@ export async function reviewOnly(doc: Doc, prompt: string, frames: string[], opt
   return askOnce(doc, { prompt, doc, selection: [], history: [], review: { frames }, mode: opts.mode ?? 'auto', ...(opts.reference && { reference: opts.reference }) })
 }
 
-async function askOnce(doc: Doc, body: object): Promise<{ doc: Doc; note: string; results: string[]; error?: string; modo?: string; movil?: boolean; cortado?: boolean; cambios: Op[]; brujula?: unknown[] }> {
+async function askOnce(doc: Doc, body: object): Promise<{ doc: Doc; note: string; results: string[]; error?: string; modo?: string; movil?: boolean; cortado?: boolean; cambios: Op[]; brujula?: unknown[]; porDentro?: { fuente: string; paginas: number; lineas: string[] } }> {
   const res = await fetch(`${TRAZO_URL}/api/ai`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   if (!res.ok || !res.body) return { doc, note: '', results: [], cambios: [], error: `El servidor de Trazo respondió ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}` }
   const text = await res.text()
@@ -105,6 +105,7 @@ async function askOnce(doc: Doc, body: object): Promise<{ doc: Doc; note: string
   let error: string | undefined
   let modo: string | undefined, movil = false, cortado = false
   let brujula: unknown[] | undefined
+  let porDentro: { fuente: string; paginas: number; lineas: string[] } | undefined
   for (const block of text.split('\n\n')) {
     const ev = block.match(/^event: (\w+)/m)?.[1]
     const data = block.match(/^data: (.*)$/m)?.[1]
@@ -114,9 +115,10 @@ async function askOnce(doc: Doc, body: object): Promise<{ doc: Doc; note: string
     if (ev === 'start') { const d = JSON.parse(data); modo = d.modo ?? modo; movil ||= !!d.movil }
     if (ev === 'cortado') cortado = true
     if (ev === 'brujula') brujula = JSON.parse(data).fuentes
+    if (ev === 'pordentro') porDentro = JSON.parse(data)
   }
   const r = await apply(doc, ops)
-  return { ...r, note, error, modo, movil, cortado, brujula, cambios: ops.filter((o) => o.op === 'cambio') }
+  return { ...r, note, error, modo, movil, cortado, brujula, porDentro, cambios: ops.filter((o) => o.op === 'cambio') }
 }
 
 /** Abre la app de Trazo con el documento (Playwright) para capturar un frame o sacar su HTML. */

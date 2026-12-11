@@ -41,8 +41,11 @@ export interface Turn {
   carpetas?: CarpetaAbierta[]
   /** Fuentes de la brújula de diseño que orientaron el turno: qué tomó de cada una y qué cambió. */
   brujula?: FuenteBrujula[]
+  /** La web de referencia abierta por dentro (portada y páginas interiores): lo que se repite y dónde va el producto. */
+  porDentro?: PorDentro
 }
 
+export interface PorDentro { fuente: string; paginas: number; lineas: string[]; capturas: { label: string; url: string }[] }
 export interface FuenteBrujula { nombre: string; tipo: 'web' | 'idea'; uso?: string; toma: string; cambia: string }
 
 export type Papel = 'referencia' | 'materia_prima'

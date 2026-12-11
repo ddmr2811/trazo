@@ -1,6 +1,6 @@
 // El agente: pide operaciones al servidor, las aplica al documento una a una y las anima.
 // Regla: el documento recibe cada cambio al momento; la animación solo cambia lo que se ve.
-import { getState, live, restore, setState, updateTurn, type Rect, type Step, type Turn, type CarpetaAbierta, type FuenteBrujula } from '../store.ts'
+import { getState, live, restore, setState, updateTurn, type Rect, type Step, type Turn, type CarpetaAbierta, type FuenteBrujula, type PorDentro } from '../store.ts'
 import { absBounds, absPos, applyOp, canVary, keepVariant as keepVariantDoc, newId, reparent, sortVariants, type Doc, type Op, type TNode } from '../doc.ts'
 import type { Props } from '../../shared/ops.ts'
 import { unionBounds } from '../canvas/Canvas.tsx'
@@ -182,6 +182,9 @@ async function stream(a: Agent, body: object): Promise<string | null> {
       } else if (event === 'brujula') {
         const fuentes = (data as { fuentes: FuenteBrujula[] }).fuentes
         updateTurn(turnId, (x) => ({ ...x, brujula: fuentes }))
+      } else if (event === 'pordentro') {
+        const pd = data as PorDentro
+        updateTurn(turnId, (x) => ({ ...x, porDentro: pd }))
       } else if (event === 'error') error = (data as { message: string }).message
     })
   } catch (e) {

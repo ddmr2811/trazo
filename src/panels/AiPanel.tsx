@@ -81,6 +81,15 @@ function TurnBlock({ turn: t, n }: { turn: Turn; n: number }) {
       {t.modo && <p className="turn-note turn-modo">Modo: {modoNombre(t.modo)}{t.referencia ? ` · referencia: ${t.referencia.split('/').pop()}` : ''}</p>}
       {t.estilo && <p className="turn-note">Estilo: {estiloNombre(t.estilo)}</p>}
       {t.carpetas?.length ? <TurnFolders carpetas={t.carpetas} /> : null}
+      {t.porDentro ? (
+        <div className="turn-pordentro" aria-label="Referencia por dentro">
+          <p className="turn-note">Referencia por dentro: {t.porDentro.fuente} · portada + {t.porDentro.paginas} {t.porDentro.paginas === 1 ? 'página' : 'páginas'}</p>
+          <div className="pd-shots">
+            {t.porDentro.capturas.slice(0, 8).map((c) => <img key={c.url} src={c.url} alt={`Captura: ${c.label}`} title={c.label} loading="lazy" />)}
+          </div>
+          <ul>{t.porDentro.lineas.map((l) => <li key={l}>{l}</li>)}</ul>
+        </div>
+      ) : null}
       {t.brujula?.length ? (
         <div className="turn-brujula" aria-label="Brújula de diseño">
           <p className="turn-note">Brújula: {t.brujula.map((f) => f.nombre).join(' · ')}</p>

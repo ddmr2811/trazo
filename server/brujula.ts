@@ -6,13 +6,15 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import type { Kind } from './gusto.ts'
+import { webDeFuente } from './por-dentro.ts'
 import type { Doc, TNode } from '../shared/ops.ts'
 
 interface Idea { ref: string; que: string; guia: string; webs: string; uso: string; fuente: string; seccion: string }
 export interface Brujula { prefs: string[]; mapa: Partial<Record<Kind, string[]>>; ideas: Idea[] }
 /** Lo que no se puede llevar a la vez de una web real (y sus letras, que pueden ser de marca o de pago). */
 export interface Calco { marca: string; acento: string | null; letras: string[]; radio: number | null }
-export interface Fuente { nombre: string; tipo: 'web' | 'idea'; uso?: string; toma: string; cambia: string }
+/** `web`: la dirección de una idea que es una web real (para abrirla por dentro, server/por-dentro.ts). */
+export interface Fuente { nombre: string; tipo: 'web' | 'idea'; uso?: string; toma: string; cambia: string; web?: string }
 export interface Guia { text: string; fuentes: Fuente[]; calco: Calco[]; pago: string[]; inspiracion: string[]; degradados: boolean }
 /** Lo que el encargo pone en lugar del acento, la letra y el radio de la fuente. */
 export interface Propio { acento: string; letra: string; radio: string }
@@ -240,7 +242,8 @@ ${p ? `- Principios: ${p}.\n` : ''}${claves.length ? `- Lo que la define: ${clav
   for (const x of ideas) {
     // De una idea «solo inspiración» va solo hacia dónde guía: ni su fuente ni sus imágenes.
     parts.push(`### ${x.ref} · ${x.que} (idea, ${inspira(x.uso) ? 'solo inspiración' : 'uso libre'})\n- Hacia dónde guía: ${x.guia}${!inspira(x.uso) && x.fuente ? `\n- Fuente: ${x.fuente}` : ''}`)
-    fuentes.push({ nombre: `${x.ref} ${x.que}`, tipo: 'idea', uso: x.uso, toma: x.guia, cambia: inspira(x.uso) ? 'a nuestra manera, sin su código ni sus imágenes' : 'el patrón, con la paleta y la letra del encargo' })
+    const web = webDeFuente(x.fuente)
+    fuentes.push({ nombre: `${x.ref} ${x.que}`, tipo: 'idea', uso: x.uso, toma: x.guia, cambia: inspira(x.uso) ? 'a nuestra manera, sin su código ni sus imágenes' : 'el patrón, con la paleta y la letra del encargo', ...(web && { web }) })
   }
   let text = parts.join('\n\n')
   if (text.length > TOPE) text = `${text.slice(0, TOPE).replace(/\n[^\n]*$/, '')}\n…`

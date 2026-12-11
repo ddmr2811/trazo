@@ -33,6 +33,7 @@ import { sinTilde } from '../shared/nombre.ts'
 import { RESTA, SISTEMA_CERRADO, borraContenido, borrables, soloQuita } from './pasadas.ts'
 import { chatear, completar, elegirModelo, errorDe, ErrorIA, leerProveedores, publico } from './proveedores.ts'
 import { cargar as cargarBrujula, guiar, hecho } from './brujula.ts'
+import { abrirPorDentro, capturaFile, clasificadorIA, inspiracionIn, porDentroBrief } from './por-dentro.ts'
 import { REF_ROOT, RefError, assetDataUrl, assetFile, loadReference, referenceAllow, referenceBrief, referenceIn, referenceShots, type Inventory } from './ref-web.ts'
 
 const root = new URL('..', import.meta.url).pathname
@@ -48,6 +49,11 @@ const PROVS = leerProveedores()
 const AI_URL = PROVS[0].url
 const AI_KEY = PROVS[0].key
 const AI_MODEL = PROVS[0].modelos[0]
+// Referencia por dentro: el modelo con visión que dice qué tramos enseñan una web o una app (TRAZO_VISION_MODEL, o el de
+// siempre). TRAZO_POR_DENTRO=0 lo apaga; TRAZO_POR_DENTRO_PAGINAS, cuántas páginas interiores (7 por defecto, 12 como mucho).
+const VISION = (() => { const v = elegirModelo(PROVS, process.env.TRAZO_VISION_MODEL || null); return v?.prov.key ? clasificadorIA((b) => completar(v.prov, b, { timeoutMs: 120_000 }), v.model) : null })()
+const POR_DENTRO = process.env.TRAZO_POR_DENTRO !== '0'
+const POR_DENTRO_PAGINAS = Number(process.env.TRAZO_POR_DENTRO_PAGINAS) || 7
 const AI_TIMEOUT = Number(process.env.TRAZO_AI_TIMEOUT_MS) || 60_000
 const AI_EFFORT = process.env.TRAZO_EFFORT ?? '' // vacío = normal; "high" como mucho
 if (AI_EFFORT && !['low', 'medium', 'high'].includes(AI_EFFORT)) throw new Error('TRAZO_EFFORT: solo low, medium o high')
@@ -129,6 +135,17 @@ app.get('/api/ref-asset/:id', (c) => {
   if (!a) return c.json({ error: 'No existe esa imagen' }, 404)
   return new Response(readFileSync(a.file), { headers: { 'content-type': a.mime, 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' } })
 })
+// Capturas a página completa de una referencia abierta por dentro.
+app.get('/api/por-dentro/:clave/:n{[0-9]+\\.jpg}', (c) => {
+  const f = capturaFile(c.req.param('clave'), c.req.param('n').replace(/\.jpg$/, ''))
+  if (!f) return c.json({ error: 'No existe esa captura' }, 404)
+  return new Response(readFileSync(f), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' } })
+})
+/** robots.txt de una web pública (null si no tiene). */
+async function fetchRobots(u: string): Promise<string | null> {
+  const res = await fetchPublic(u, () => new RefError('demasiadas redirecciones'), { 'user-agent': 'Mozilla/5.0 (compatible; Trazo; referencia por dentro)' })
+  return res.ok ? (await res.text()).slice(0, 200_000) : null
+}
 app.get('/api/referencia', async (c) => {
   try {
     const inv = await loadReference(c.req.query('ref') ?? '', fetchRefHtml)
@@ -276,7 +293,10 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
   if (variant && (doc.nodes[variant.frame]?.type !== 'frame' || !doc.nodes[variant.of])) return c.json({ error: 'Petición no válida (variant)' }, 400)
   if (mobileOf && doc.nodes[mobileOf]?.type !== 'frame') return c.json({ error: 'Petición no válida (mobileOf)' }, 400)
   // Modo: con una web de referencia (en la petición o en el texto), mejorarla; sin ella, desde cero.
-  const refSrc = variant ? null : reference || referenceIn(prompt)
+  // Una URL que el encargo da como inspiración («como https://…») no es una web que mejorar: se abre por dentro.
+  const inspira = variant || review || resta || mobileOf || continuar ? null : inspiracionIn(prompt)
+  const enTexto = referenceIn(prompt)
+  const refSrc = variant ? null : reference || (enTexto && enTexto !== inspira ? enTexto : null)
   const modo: 'desde_cero' | 'mejorar_web' = mode === 'auto' ? (refSrc ? 'mejorar_web' : 'desde_cero') : mode
   let inv: Inventory | null = null
   if (modo === 'mejorar_web') {
@@ -298,6 +318,8 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
   // Brújula: 2 o 3 fuentes afines al tipo de encargo (siempre las mismas para el mismo texto: la revisión las vuelve a sacar).
   const kind = detectKind(`${prompt} ${extra}`)
   const guia = BRUJULA && !variant && !resta ? guiar(BRUJULA, prompt, kind, kind === 'personal' ? { acento: '#1D9BF0 (Azul DM del kit)', letra: 'Hanken Grotesk', radio: '2' } : { acento: 'el de la paleta del encargo', letra: letraDe(kind), radio: '2–6 (botón recto)' }) : null
+  // Referencia por dentro: la web que se mejora, la que el encargo da como inspiración o la que elige la Brújula.
+  const porDentro = POR_DENTRO && !variant && !review && !resta && !mobileOf && !continuar ? (inv && /^https:\/\//.test(inv.source) ? inv.source : inspira ?? guia?.fuentes.find((f) => f.web)?.web ?? null) : null
   const taste = gusto(prompt, extra, { glass: estilo?.id === 'glass', apple: estilo?.id === 'apple', ref: !!inv, mobileOf: mobileOf ?? null, degradados: guia?.degradados })
   const messages: { role: string; content: string | Awaited<ReturnType<typeof refParts>> }[] = [{ role: 'system', content: [SYSTEM_PROMPT, estilo?.reglas, taste.text, guia?.text, sistema === 'cerrado' && SISTEMA_CERRADO(doc as never), resta && RESTA(doc as never, prompt)].filter(Boolean).join('\n\n') }]
   for (const h of history) {
@@ -420,6 +442,21 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
           await send('brujula', { fuentes: guia.fuentes })
           await send('thinking', { text: `Brújula: ${guia.fuentes.map((f) => f.nombre).join(' · ')}\n` })
         }
+        // Abrir la referencia por dentro: portada y páginas interiores, y el molde que se repite (a la vista del turno).
+        let pdText = ''
+        if (porDentro) {
+          const host = new URL(porDentro).host
+          await send('thinking', { text: `Abro la referencia por dentro: ${host}…\n` })
+          try {
+            const pd = await abrirPorDentro(porDentro, { safe: safeCached, robots: fetchRobots, clasificar: VISION, paginas: POR_DENTRO_PAGINAS, onPaso: (t) => void send('thinking', { text: `Referencia por dentro: ${t}\n` }) })
+            await send('pordentro', { fuente: pd.fuente, paginas: pd.paginas, lineas: pd.lineas, capturas: pd.capturas.map((x) => ({ label: x.label, url: `/api/por-dentro/${pd.clave}/${x.file.split('/').pop()}` })) })
+            await send('thinking', { text: `Referencia por dentro: ${pd.fuente} · portada + ${pd.paginas} páginas\n` })
+            pdText = `\n\n${porDentroBrief(pd)}`
+          } catch (e) {
+            console.warn(`por dentro: ${host} (${(e as Error).message})`)
+            await send('thinking', { text: `Referencia por dentro: no se pudo abrir ${host} (${(e as Error).message})\n` })
+          }
+        }
         if (isNew && taste.kind !== 'app' && !piezas && modo === 'desde_cero') {
           await send('start', { model: ia.model, estilo: estilo?.id ?? null, gusto: taste.kind, fase: 'alma' })
           await send('thinking', { text: 'Busco la metáfora de la marca: tres del mundo real y me quedo con la que no valdría para cualquiera del sector…\n' })
@@ -457,10 +494,10 @@ app.post('/api/ai', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) => {
           await send('thinking', { text: `Leo la web de referencia: ${inv.sections.length} secciones y ${inv.assets.length} imágenes propias…\n` })
           const shots = await referenceShots(inv, mobileOf ? 390 : 1440, safeUrl).catch((e) => { console.warn(`referencia: sin capturas (${(e as Error).message})`); return [] })
           const parts = shots.flatMap((sh) => [{ type: 'text' as const, text: `Captura de la referencia${mobileOf ? ' a 390' : ''}: «${sh.label}»` }, { type: 'image_url' as const, image_url: { url: sh.url } }])
-          messages.push({ role: 'user', content: [...parts, { type: 'text', text: `${referenceBrief(inv)}\n\n${ask}` }] as never })
+          messages.push({ role: 'user', content: [...parts, { type: 'text', text: `${referenceBrief(inv)}${pdText}\n\n${ask}` }] as never })
         } else {
           const refs = isNew ? await refParts(taste.kind, `${prompt} ${doc.name}`, tone) : []
-          const text = `${ask}${idBrief}${piezas ? `\n\n${PIEZAS}` : ''}`
+          const text = `${ask}${idBrief}${pdText}${piezas ? `\n\n${PIEZAS}` : ''}`
           const folderParts = await carpetaParts(abiertas)
           messages.push({ role: 'user', content: refs.length || folderParts.length ? [...folderParts, ...refs, { type: 'text', text }] : text })
         }
