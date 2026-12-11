@@ -395,7 +395,7 @@ export async function runExperiment(prompt: string) {
     return a
   })
   updateTurn(t.id, (x) => ({ ...x, thinking: 'El director creativo busca 4 conceptos que no se parezcan…' }))
-  const r = await postJSON<{ modelo: string; conceptos: ConceptoSrv[]; descartados: string[] }>('/api/experimento/conceptos', { prompt: t.prompt })
+  const r = await postJSON<{ modelo: string; conceptos: ConceptoSrv[]; descartados: string[]; aviso?: string }>('/api/experimento/conceptos', { prompt: t.prompt })
   if (!r.ok || stopped) {
     if (!r.ok) updateTurn(t.id, (x) => ({ ...x, error: r.error }))
     await drain()
@@ -403,7 +403,7 @@ export async function runExperiment(prompt: string) {
   }
   const cs = r.data.conceptos
   const info = () => list.map((a, i) => ({ letra: a.letter!, frame: a.frame!, movil: a.movil, nombre: cs[i].nombre, idea: cs[i].idea, objeto: cs[i].objeto.que, titular: cs[i].tipografia.titular, rompe: cs[i].rompe }))
-  updateTurn(t.id, (x) => ({ ...x, note: `4 conceptos de ${r.data.modelo}`, experimento: { modelo: r.data.modelo, conceptos: info(), descartados: r.data.descartados } }))
+  updateTurn(t.id, (x) => ({ ...x, note: `4 conceptos de ${r.data.modelo}${r.data.aviso ? ` · ${r.data.aviso}` : ''}`, experimento: { modelo: r.data.modelo, conceptos: info(), descartados: r.data.descartados } }))
   list.forEach((a, i) => enqueue(a, { op: 'update', id: a.frame!, props: { name: `${a.letter} · ${cs[i].nombre}` }, label: `Concepto «${cs[i].nombre}»` }))
   const exp = (a: Agent) => { const i = list.indexOf(a); return { letter: a.letter, frame: a.frame, concepto: cs[i], otros: cs.filter((_, j) => j !== i).map((c) => c.nombre) } }
   const base = () => ({ prompt: t.prompt, doc: getState().doc, selection: [], history: [], ...aiBody() })

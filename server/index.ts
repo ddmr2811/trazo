@@ -25,7 +25,7 @@ import { visualIA } from './visuales.ts'
 import { protagonista } from './recorte.ts'
 import { capture } from './headless.ts'
 import { tells } from './tells.ts'
-import { conceptos as pedirConceptos, conceptoBrief, conceptoSchema, CRITICO, enParalelo, notasSchema, ordenar, veredicto } from './experimento.ts'
+import { conceptos as pedirConceptos, conceptoBrief, conceptoSchema, CRITICO, enParalelo, notasSchema, ordenar, repetidos, validarConceptos, veredicto } from './experimento.ts'
 import { buildIdentity, identityBrief } from './alma.ts'
 import { identityOps } from './identidad.ts'
 import { judgeSymbols } from './logos.ts'
@@ -281,17 +281,35 @@ async function astra(content: string | object[], sistema: string, signal?: Abort
   const j = (await res.json()) as { choices?: { message?: { content?: string } }[] }
   return j.choices?.[0]?.message?.content ?? ''
 }
+function simulados(prompt: string): { origen: string; conceptos: z.infer<typeof conceptoSchema>[] } | null {
+  const f = process.env.TRAZO_EXPERIMENTO_SIMULADO
+  if (!f || !existsSync(f)) return null
+  const todo = JSON.parse(readFileSync(f, 'utf8')) as Record<string, { origen: string; conceptos: unknown }>
+  const k = Object.keys(todo).find((x) => prompt.includes(x))
+  if (!k) return null
+  const v = validarConceptos({ conceptos: todo[k].conceptos }, prompt)
+  return v.ok.length >= 4 && !repetidos(v.ok).length ? { origen: todo[k].origen, conceptos: v.ok.slice(0, 4) } : null
+}
 app.post('/api/experimento/conceptos', bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
   const b = z.object({ prompt: z.string().min(3).max(4000) }).safeParse(await c.req.json().catch(() => null))
   if (!b.success) return c.json({ error: 'Petición no válida' }, 400)
+  let aviso: string
   try {
     const r = await pedirConceptos(b.data.prompt, (sistema, usuario) => astra(usuario, sistema))
-    if (r.conceptos.length < 4) return c.json({ error: `El director solo ha dado ${r.conceptos.length} conceptos distintos y válidos`, ...r }, 502)
-    console.info(`experimento: ${r.conceptos.map((x) => x.nombre).join(' · ')} (${r.rondas} rondas; ${r.descartados.length} descartados)`)
-    return c.json({ modelo: EXP_MODEL, ...r })
+    if (r.conceptos.length >= 4) {
+      console.info(`experimento: ${r.conceptos.map((x) => x.nombre).join(' · ')} (${r.rondas} rondas; ${r.descartados.length} descartados)`)
+      return c.json({ modelo: EXP_MODEL, ...r })
+    }
+    aviso = `El director solo ha dado ${r.conceptos.length} conceptos distintos y válidos (${r.descartados.join(' · ').slice(0, 600)})`
   } catch (e) {
-    return c.json({ error: `El director (${EXP_MODEL}) no responde: ${(e as Error).message.slice(0, 300)}` }, 502)
+    aviso = `El director (${EXP_MODEL}) no responde: ${(e as Error).message.slice(0, 300)}`
   }
+  console.warn(`experimento: ${aviso}`)
+  // Sin director (cuota, red): solo si hay conceptos de reserva para pruebas (TRAZO_EXPERIMENTO_SIMULADO, un JSON
+  // {"<trozo del encargo>": {"origen": "…", "conceptos": […]}}), validados igual y marcados como simulados.
+  const sim = simulados(b.data.prompt)
+  if (sim) return c.json({ modelo: `simulado (${sim.origen})`, simulado: true, aviso, conceptos: sim.conceptos, rondas: 0, descartados: [] })
+  return c.json({ error: aviso }, 502)
 })
 app.post('/api/experimento/critica', bodyLimit({ maxSize: 48 * 1024 * 1024 }), async (c) => {
   const b = z.object({
@@ -329,7 +347,8 @@ app.post('/api/experimento/critica', bodyLimit({ maxSize: 48 * 1024 * 1024 }), a
   const veredictos = ordenar(direcciones.map((d, i) => {
     const raices = [d.frame, ...(d.movil ? [d.movil] : [])]
     const aa = fallos.filter((t) => t.rule === 'contraste' && t.id && dentro(t.id, raices)).length
-    const n = notas.find((x) => x.frame === d.frame) ?? { sorpresa: 0, oficio: 0, porque: error ? `sin crítica (${error})` : 'sin nota' }
+    // Sin nota del crítico (cuota, red), decide solo lo medido: el contraste AA.
+    const n = notas.find((x) => x.frame === d.frame) ?? { sorpresa: 0, oficio: 10, porque: `sin crítico: solo lo medido${error ? ` (${error.slice(0, 160)})` : ''}` }
     return veredicto(d.frame, n, aa, !!d.corregida, { sinVerificar: sinVerificar[i] })
   }))
   console.info(`experimento: crítica ${veredictos.map((v) => `${v.frame} s${v.sorpresa}/o${v.oficio} ${v.estado}`).join(' · ')}`)
