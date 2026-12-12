@@ -3,7 +3,8 @@
 // vuelve transparente, con el canto suavizado. WebP con alfa (ligero: el documento vive en el navegador), recortado al
 // objeto, para componerlo en capas con el texto.
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { ProveedorImg } from './imagenes.ts'
 import { ffmpeg } from './juego.ts'
@@ -70,9 +71,14 @@ export async function quitarFondo(img: Buffer, lado = 1100): Promise<{ webp: Buf
     rgba[d] = rgb[s * 3]; rgba[d + 1] = rgb[s * 3 + 1]; rgba[d + 2] = rgb[s * 3 + 2]; rgba[d + 3] = alfa[s]
     if (alfa[s] > 128) objeto++
   }
-  const webp = await ffmpeg(['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${c.w}x${c.h}`, '-i', 'pipe:0', '-c:v', 'libwebp', '-quality', '82', '-f', 'webp', 'pipe:1'], rgba)
-  // Por una tubería, ffmpeg no puede volver atrás a escribir el tamaño del RIFF (queda a 0 y el navegador no la abre).
-  webp.writeUInt32LE(webp.length - 8, 4)
+  // A un archivo y no a una tubería: ffmpeg vuelve atrás a escribir los tamaños de los trozos del WebP; por una tubería
+  // no puede y, pasados unos 32 KB, el navegador no la abre.
+  const tmp = mkdtempSync(join(tmpdir(), 'trazo-recorte-'))
+  let webp: Buffer
+  try {
+    await ffmpeg(['-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${c.w}x${c.h}`, '-i', 'pipe:0', '-c:v', 'libwebp', '-quality', '82', join(tmp, 'o.webp')], rgba)
+    webp = readFileSync(join(tmp, 'o.webp'))
+  } finally { rmSync(tmp, { recursive: true, force: true }) }
   return { webp, w: c.w, h: c.h, objeto: objeto / (c.w * c.h) }
 }
 
@@ -81,7 +87,7 @@ export interface Protagonista { prompt: string; dataUrl: string; w: number; h: n
 
 /** El objeto protagonista: generado (sobre fondo liso), sin fondo y en caché. La data URL lleva su «protagonista:…». */
 export async function protagonista(prompt: string, prov: ProveedorImg): Promise<Protagonista> {
-  const clave = createHash('sha256').update(`${prov.id}:${prompt}:v3`).digest('hex').slice(0, 16)
+  const clave = createHash('sha256').update(`${prov.id}:${prompt}:v4`).digest('hex').slice(0, 16)
   const meta = join(DIR, `${clave}.json`)
   if (existsSync(meta)) return JSON.parse(readFileSync(meta, 'utf8'))
   mkdirSync(DIR, { recursive: true })

@@ -95,3 +95,23 @@ test('Con varias webs en el lienzo, cada escritorio se exporta con su móvil (po
   f('b', 2400, 1440, 'B · Viga'); f('b-m', 4000, 390, 'otro nombre', true)
   expect([movilDe(d, 'a'), movilDe(d, 'b'), movilDe(d, 'a-m')]).toEqual(['a-m', 'b-m', undefined])
 })
+
+test('El objeto recortado se abre en el navegador aunque pese más de 32 KB (WebP con sus tamaños bien escritos)', async () => {
+  const { quitarFondo } = await import('../server/recorte.ts')
+  const { chromium } = await import('playwright')
+  // Un objeto con mucho detalle (ruido) sobre fondo liso: el WebP pasa de 32 KB.
+  const w = 700, h = 700
+  const px = Buffer.alloc(w * h * 3, 230)
+  let s = 7
+  for (let y = 120; y < 580; y++) for (let x = 120; x < 580; x++) { s = (s * 1103515245 + 12345) >>> 0; const i = (y * w + x) * 3; px[i] = s & 255; px[i + 1] = (s >> 8) & 255; px[i + 2] = (s >> 16) & 255 }
+  const ppm = Buffer.concat([Buffer.from(`P6\n${w} ${h}\n255\n`), px])
+  const r = await quitarFondo(ppm)
+  expect(r.webp.length).toBeGreaterThan(32 * 1024)
+  expect(r.webp.readUInt32LE(4) + 8).toBe(r.webp.length)
+  const b = await chromium.launch()
+  try {
+    const p = await b.newPage()
+    const ancho = await p.evaluate((u) => new Promise<number>((ok) => { const i = new Image(); i.onload = () => ok(i.naturalWidth); i.onerror = () => ok(-1); i.src = u }), `data:image/webp;base64,${r.webp.toString('base64')}`)
+    expect(ancho).toBeGreaterThan(400)
+  } finally { await b.close() }
+}, 60_000)
