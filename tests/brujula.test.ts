@@ -1,5 +1,7 @@
-import { readFileSync } from 'node:fs'
-import { expect, test } from 'vitest'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, test, vi } from 'vitest'
 import { cargar, guiar, parseBrujula, parseDesign } from '../server/brujula.ts'
 import { tells } from '../server/tells.ts'
 import { apply } from '../server/headless.ts'
@@ -23,6 +25,29 @@ test('DESIGN.md con frontmatter y en Markdown suelto: acento, letras (sin altern
   expect([a.acento, a.letras, a.radio]).toEqual(['#3366ff', ['Marca Display', 'Geist'], 10])
   const c = parseDesign('marca-c', readFileSync(`${DIR}/marca-c/DESIGN.md`, 'utf8'))
   expect([c.acento, c.letras, c.radio]).toEqual(['#1f9d55', ['Marca Grotesk', 'IBM Plex Sans'], 6])
+})
+
+test('Avisa una vez al leer un DESIGN.md roto y vuelve a comprobarlo si cambia', ({ onTestFinished }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'trazo-design-'))
+  const aviso = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => {
+    aviso.mockRestore()
+    rmSync(dir, { recursive: true, force: true })
+  })
+  const b = cargar({ designDir: dir })!
+  mkdirSync(join(dir, 'marca'))
+  const archivo = join(dir, 'marca', 'DESIGN.md')
+  const bueno = readFileSync(`${DIR}/marca-a/DESIGN.md`, 'utf8')
+  writeFileSync(archivo, bueno)
+  const leer = () => b.design('marca')
+  leer()
+  expect(aviso).not.toHaveBeenCalled()
+
+  writeFileSync(archivo, bueno.replace('{colors.primary}', '{colors.ausente}'))
+  expect(leer()?.acento).toBe('#3366ff')
+  leer()
+  expect(aviso).toHaveBeenCalledTimes(1)
+  expect(aviso.mock.calls[0].join(' ')).toContain('broken-ref')
 })
 
 test('Solo lee DESIGN.md de dentro de su carpeta', () => {
