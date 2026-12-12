@@ -206,6 +206,14 @@ function accept(a: Agent, op: Op) {
   const owned = a.owned!
   const map = a.map!
   const r = (id: string) => map.get(id) ?? id
+  // En el experimento, cada dirección tiene sus variables (claro y oscuro): con su letra delante para no pisar las de las
+  // otras, y sus «bind» traducidos.
+  if (a.raiz && op.op === 'var') {
+    const id = map.get(op.id) ?? (op.id.toLowerCase().startsWith(`${a.letter!.toLowerCase()}-`) ? op.id : `${a.letter!.toLowerCase()}-${op.id}`.slice(0, 48))
+    map.set(op.id, id)
+    return enqueue(a, { ...op, id })
+  }
+  const conBind = (o: Op): Op => (a.raiz && (o.op === 'create' || o.op === 'update') && o.props.bind ? ({ ...o, props: { ...o.props, bind: Object.fromEntries(Object.entries(o.props.bind).map(([k, v]) => [k, typeof v === 'string' ? r(v) : v])) } } as Op) : o)
   const not = (id: string) => skipStep(a, op, `«${id}» no es de la variante ${a.letter}`)
   if (op.op === 'create') {
     // En el experimento, la versión móvil de su dirección es un frame suyo en la raíz del lienzo.
@@ -220,21 +228,21 @@ function accept(a: Agent, op: Op) {
     owned.add(id)
     reserved.add(id)
     if (raiz) a.movil = id
-    return enqueue(a, { ...op, id, parent })
+    return enqueue(a, conBind({ ...op, id, parent }))
   }
   const id = r(op.id)
   if (!owned.has(id)) return not(op.id)
   if (id === a.frame) {
     if (op.op !== 'update') return skipStep(a, op, 'El frame de la variante no se mueve ni se borra')
     const { x: _x, y: _y, name: _n, ...props } = op.props
-    return enqueue(a, { ...op, id, props })
+    return enqueue(a, conBind({ ...op, id, props }))
   }
   if (op.op === 'move' && op.parent !== undefined) {
     const p = op.parent ? r(op.parent) : null
     if (!p || !owned.has(p)) return not(op.parent ?? 'lienzo')
     return enqueue(a, { ...op, id, parent: p })
   }
-  enqueue(a, { ...op, id })
+  enqueue(a, conBind({ ...op, id } as Op))
 }
 
 async function drain() {

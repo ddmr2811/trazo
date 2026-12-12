@@ -71,6 +71,8 @@ export async function quitarFondo(img: Buffer, lado = 1100): Promise<{ webp: Buf
     if (alfa[s] > 128) objeto++
   }
   const webp = await ffmpeg(['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${c.w}x${c.h}`, '-i', 'pipe:0', '-c:v', 'libwebp', '-quality', '82', '-f', 'webp', 'pipe:1'], rgba)
+  // Por una tubería, ffmpeg no puede volver atrás a escribir el tamaño del RIFF (queda a 0 y el navegador no la abre).
+  webp.writeUInt32LE(webp.length - 8, 4)
   return { webp, w: c.w, h: c.h, objeto: objeto / (c.w * c.h) }
 }
 
@@ -79,7 +81,7 @@ export interface Protagonista { prompt: string; dataUrl: string; w: number; h: n
 
 /** El objeto protagonista: generado (sobre fondo liso), sin fondo y en caché. La data URL lleva su «protagonista:…». */
 export async function protagonista(prompt: string, prov: ProveedorImg): Promise<Protagonista> {
-  const clave = createHash('sha256').update(`${prov.id}:${prompt}:v2`).digest('hex').slice(0, 16)
+  const clave = createHash('sha256').update(`${prov.id}:${prompt}:v3`).digest('hex').slice(0, 16)
   const meta = join(DIR, `${clave}.json`)
   if (existsSync(meta)) return JSON.parse(readFileSync(meta, 'utf8'))
   mkdirSync(DIR, { recursive: true })
