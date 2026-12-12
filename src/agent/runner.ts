@@ -419,15 +419,17 @@ export async function runExperiment(prompt: string) {
   })
   if (stopped) { await drain(); return finishTurn() }
   updateTurn(t.id, (x) => ({ ...x, thinking: 'El crítico puntúa sorpresa y oficio…', experimento: { ...x.experimento!, conceptos: info() } }))
-  let v = await critica(new Set())
-  const corregir = v.ok ? list.filter((a) => v.ok && v.data.veredictos.find((x) => x.frame === a.frame)?.estado === 'corregir') : []
-  if (corregir.length && !stopped) {
-    updateTurn(t.id, (x) => ({ ...x, thinking: `Corrijo el oficio de ${corregir.map((a) => a.letter).join(', ')}…` }))
-    await Promise.all(corregir.map((a) => stream(a, { ...base(), prompt: `${t.prompt}
-
-Corrige solo el oficio de esta dirección sin perder su idea ni su objeto: contraste AA en claro y en oscuro, nada que se pise o se corte salvo el objeto con el titular, jerarquía clara.`, review: { frames: [a.frame!, ...(a.movil ? [a.movil] : [])] }, experimento: exp(a) })))
+  // Hasta dos rondas de arreglo: lo que no pasa el oficio se corrige una vez; si tras corregirlo sigue sin pasar, se descarta.
+  const corregidas = new Set<string>()
+  let v = await critica(corregidas)
+  for (let ronda = 0; ronda < 2 && v.ok && !stopped; ronda++) {
+    const pendientes = list.filter((a) => v.ok && !corregidas.has(a.frame!) && v.data.veredictos.find((x) => x.frame === a.frame)?.estado === 'corregir')
+    if (!pendientes.length) break
+    updateTurn(t.id, (x) => ({ ...x, thinking: `Corrijo el oficio de ${pendientes.map((a) => a.letter).join(', ')}…` }))
+    await Promise.all(pendientes.map((a) => stream(a, { ...base(), prompt: `${t.prompt}\n\nCorrige solo el oficio de esta dirección sin perder su idea ni su objeto: contraste AA en claro y en oscuro, nada que se pise o se corte salvo el objeto con el titular, jerarquía clara.`, review: { frames: [a.frame!, ...(a.movil ? [a.movil] : [])] }, experimento: exp(a) })))
     await drain()
-    v = await critica(new Set(corregir.map((a) => a.frame!)))
+    pendientes.forEach((a) => corregidas.add(a.frame!))
+    v = await critica(corregidas)
   }
   if (v.ok) {
     const vs = v.data.veredictos

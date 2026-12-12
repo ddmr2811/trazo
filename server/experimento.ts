@@ -12,17 +12,17 @@ const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
 export const conceptoSchema = z.object({
   nombre: z.string().min(2).max(40),
-  idea: z.string().min(10).max(320),
+  idea: z.string().min(10).max(500),
   objeto: z.object({
-    que: z.string().min(3).max(160),
+    que: z.string().min(3).max(240),
     /** El prompt de imagen del objeto, en inglés, sobre fondo liso (Trazo le quita el fondo). */
-    prompt: z.string().min(10).max(600),
+    prompt: z.string().min(10).max(800),
     capa: z.enum(['delante', 'detras']),
   }),
-  tipografia: z.object({ titular: z.enum(LETRAS), texto: z.enum(LETRAS), porque: z.string().max(200) }),
+  tipografia: z.object({ titular: z.enum(LETRAS), texto: z.enum(LETRAS), porque: z.string().max(400) }),
   paleta: z.object({ fondo: hex, tinta: hex, acento: hex, fondoOscuro: hex, tintaOscuro: hex }),
-  rompe: z.string().min(5).max(200),
-  composicion: z.string().min(10).max(320),
+  rompe: z.string().min(5).max(500),
+  composicion: z.string().min(10).max(500),
 })
 export type Concepto = z.infer<typeof conceptoSchema>
 
