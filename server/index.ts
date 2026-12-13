@@ -10,7 +10,7 @@ import { streamSSE } from 'hono/streaming'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { z } from 'zod'
-import { docSchema, OpLineParser, treatSchema } from '../shared/ops.ts'
+import { docSchema, normalizeFont, OpLineParser, treatSchema } from '../shared/ops.ts'
 import { DIRECTIONS_PROMPT, FALLBACK_DIRECTIONS, SYSTEM_PROMPT, describeDoc, variantBrief } from './prompt.ts'
 import { resolvePhotos, type PhotoCtx } from './photos.ts'
 import { icon, resolveIcon, searchIcons } from './icons.ts'
@@ -610,7 +610,10 @@ app.post('/api/compartir', bodyLimit({ maxSize: 24 * 1024 * 1024 }), async (c) =
   const r = docSchema.safeParse(body?.doc)
   if (!r.success) return c.json({ error: 'Documento no válido' }, 400)
   const id = randomBytes(10).toString('hex')
-  writeFileSync(`${SHARED}${id}.json`, JSON.stringify(body!.doc))
+  // Conserva también los campos que esta versión del esquema aún no conoce.
+  const doc = body!.doc as Doc
+  for (const node of Object.values(doc.nodes)) node.fontFamily = normalizeFont(node.fontFamily)
+  writeFileSync(`${SHARED}${id}.json`, JSON.stringify(doc))
   return c.json({ id, url: `/v/${id}` })
 })
 app.get('/api/compartido/:id', (c) => {
