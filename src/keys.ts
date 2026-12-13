@@ -209,7 +209,13 @@ export function installKeys() {
     if (e.shiftKey && e.code === 'Digit1') { zoomToFit(); return }
     if (e.shiftKey && e.code === 'Digit2') { zoomToFit(s.selection); return }
     if (e.shiftKey && e.code === 'Digit0') { zoomBy(1 / s.camera.z); return }
-    if (e.code === 'KeyN' && !e.altKey) { e.preventDefault(); goFrame(e.shiftKey ? -1 : 1); return }
+    if (e.code === 'KeyN' && !e.altKey) {
+      e.preventDefault()
+      const dir = e.shiftKey ? -1 : 1
+      if (s.presenting !== null) present(s.presenting + dir)
+      else goFrame(dir)
+      return
+    }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelection(); return }
     if (s.pen && (e.key === 'Escape' || e.key === 'Enter')) { e.preventDefault(); finishPen(false); return }
     if (s.editingPath && (e.key === 'Escape' || e.key === 'Enter')) { setState({ editingPath: null }); return }

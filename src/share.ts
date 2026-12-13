@@ -3,7 +3,7 @@ import { toJpeg } from 'html-to-image'
 import { getState, restore, setState, VIEWER } from './store.ts'
 import { normalizeDoc, pagesOf, type Doc } from './doc.ts'
 import { zoomToFit } from './keys.ts'
-import { fittedTo } from './canvas/Canvas.tsx'
+import { fittedTo, stopFly } from './canvas/Canvas.tsx'
 import { download, safeName } from './io.ts'
 
 /** Sube una copia del documento y devuelve el enlace de solo lectura (con todas sus páginas). */
@@ -38,6 +38,7 @@ export function slides(doc: Doc = getState().doc): string[] {
 }
 
 export function present(i: number | null) {
+  stopFly()
   const list = slides()
   if (i === null || !list.length) {
     setState({ presenting: null, selection: [] })

@@ -119,7 +119,10 @@ function Tree() {
   const onKeyDown = (e: React.KeyboardEvent) => {
     const t = e.target as HTMLElement
     const id = t.getAttribute('data-layer')
-    if (!id) return
+    if (!id) {
+      if (e.key.startsWith('Arrow')) e.stopPropagation()
+      return
+    }
     const i = rows.findIndex((r) => r.id === id)
     const r = rows[i]
     if (!r) return
@@ -134,10 +137,13 @@ function Tree() {
     else if (e.key === 'ArrowUp') go(i - 1)
     else if (e.key === 'Home') go(0)
     else if (e.key === 'End') go(rows.length - 1)
-    else if (e.key === 'ArrowRight' && r.kids) r.open ? go(i + 1) : !q && toggle(id)
-    else if (e.key === 'ArrowLeft' && r.open && !q) toggle(id)
-    else if (e.key === 'ArrowLeft' && parent) { select([parent]); focusRow(parent) }
-    else if (e.key === 'Enter' || e.key === ' ') select([id])
+    else if (e.key === 'ArrowRight') {
+      if (r.open) go(i + 1)
+      else if (r.kids && !q) toggle(id)
+    } else if (e.key === 'ArrowLeft') {
+      if (r.open && !q) toggle(id)
+      else if (parent) { select([parent]); focusRow(parent) }
+    } else if ((e.key === 'Enter' || e.key === ' ') && !e.ctrlKey && !e.metaKey && !e.altKey) select([id])
     else if (e.key === 'F2' && !getState().embed.readOnly) setRenaming(id)
     else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
       if (!getState().selection.includes(id)) select([id])
@@ -155,8 +161,9 @@ function Tree() {
         <input type="search" value={q} placeholder="Buscar capas" aria-label="Buscar capas" aria-controls="layer-tree" spellCheck={false}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
+            if (e.key === 'Escape' && !q) return
             e.stopPropagation()
-            if (e.key === 'Escape' && q) { e.preventDefault(); setQ('') }
+            if (e.key === 'Escape') { e.preventDefault(); setQ('') }
             if (e.key === 'ArrowDown' && rows[0]) { e.preventDefault(); focusRow(rows[0].id) }
           }} />
         <span className="sr-only" aria-live="polite">{q.trim() ? (hits ? `${hits} ${hits === 1 ? 'capa' : 'capas'}` : 'Nada coincide') : ''}</span>

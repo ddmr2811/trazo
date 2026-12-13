@@ -51,7 +51,9 @@ export function flyTo(to: Camera, size: { w: number; h: number }) {
     const z = from.z * Math.pow(to.z / from.z, k)
     const x = a.x + (b.x - a.x) * k
     const y = a.y + (b.y - a.y) * k
-    setState({ camera: t < 1 ? { z, x: size.w / 2 - x * z, y: size.h / 2 - y * z } : to })
+    // El panel puede plegarse durante la animación. Mantén el destino en el centro actual.
+    const { w, h } = fitted ?? size
+    setState({ camera: { z, x: w / 2 - x * z, y: h / 2 - y * z } })
     fly = t < 1 ? requestAnimationFrame(step) : 0
   }
   fly = requestAnimationFrame(step)
