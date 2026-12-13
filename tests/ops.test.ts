@@ -36,6 +36,16 @@ test('un documento guardado por el editor pasa la validación del servidor (con 
   expect(docSchema.safeParse(doc).success).toBe(true)
 })
 
+test('la importación y el visor migran la antigua Doto sin cambiar el documento de origen', () => {
+  const doc = applyOp(emptyDoc(), { op: 'create', id: 'titulo', type: 'text', props: { text: 'Título' } })
+  const titulo = doc.nodes.titulo
+  const antiguo = { ...doc, nodes: { titulo: { ...titulo, fontFamily: 'Doto Neutralpha' } } }
+  expect(docSchema.parse(antiguo).nodes.titulo.fontFamily).toBe('Doto Trazo')
+  expect(normalizeDoc(JSON.parse(JSON.stringify(antiguo))).nodes.titulo.fontFamily).toBe('Doto Trazo')
+  expect(antiguo.nodes.titulo.fontFamily).toBe('Doto Neutralpha')
+  expect(docSchema.safeParse({ ...doc, nodes: { titulo: { ...titulo, fontFamily: 'Doto desconocida' } } }).success).toBe(false)
+})
+
 test('quedarse con una variante de un frame anidado la pone en el sitio del original y quita lo demás', () => {
   const ops: Op[] = [
     { op: 'create', id: 'web', type: 'frame', props: { x: 0, y: 0, w: 1440, h: 2000 } },

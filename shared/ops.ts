@@ -7,6 +7,11 @@ export type NodeType = (typeof NODE_TYPES)[number]
 export const FONTS = ['Geist', 'Newsreader', 'Geist Mono', 'Hanken Grotesk', 'Doto Trazo', 'Instrument Sans', 'Host Grotesk', 'Schibsted Grotesk', 'Literata', 'Funnel Display', 'Bricolage Grotesque', 'Familjen Grotesk'] as const
 type Font = (typeof FONTS)[number]
 
+// Nombre anterior de la misma familia en documentos guardados antes del cambio de marca.
+export function normalizeFont<T>(font: T): T | 'Doto Trazo' {
+  return font === 'Doto Neutralpha' ? 'Doto Trazo' : font
+}
+
 export const colorSchema = z
   .string()
   .regex(/^(#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|transparent)$/, 'color: usa #rrggbb, #rrggbbaa o transparent')
@@ -344,6 +349,7 @@ export interface Doc {
 const nodeSchema = propsSchema.required({ name: true, x: true, y: true, w: true, h: true }).extend({
   id: idSchema,
   type: z.enum(NODE_TYPES),
+  fontFamily: z.preprocess(normalizeFont, propsSchema.shape.fontFamily),
   parent: idSchema.nullable(),
   children: z.array(idSchema),
   variant: z.object({ of: idSchema, label: z.string().max(4) }).optional(),

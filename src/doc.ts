@@ -1,5 +1,5 @@
 // Operaciones puras sobre el documento (inmutables: cada cambio devuelve un documento nuevo).
-import type { Doc, NodeType, Op, Props, TNode } from '../shared/ops.ts'
+import { normalizeFont, type Doc, type NodeType, type Op, type Props, type TNode } from '../shared/ops.ts'
 import { COMPONENTS, type NodeSpec } from '../shared/components/index.ts'
 import { relayout } from './layout.ts'
 import { syncDesign } from './components.ts'
@@ -48,7 +48,11 @@ export function defaults(type: NodeType, id: string): TNode {
  */
 export function normalizeDoc(d: Doc): Doc {
   const nodes: Record<string, TNode> = {}
-  for (const [id, n] of Object.entries(d.nodes)) nodes[id] = { ...defaults(n.type, id), ...n, children: n.children ?? [] }
+  for (const [id, n] of Object.entries(d.nodes)) {
+    const node = { ...defaults(n.type, id), ...n, children: n.children ?? [] }
+    node.fontFamily = normalizeFont(node.fontFamily)
+    nodes[id] = node
+  }
   return { ...d, version: 2, nodes }
 }
 
