@@ -87,6 +87,7 @@ export interface State {
   agentTargets: string[]
   /** Turno que se está repitiendo y paso en curso. */
   replaying: { turn: string; step: number } | null
+  viewerReady: boolean
   embed: EmbedState
   /** Sesiones de chat: la activa tiene sus turnos en `turns`; las demás los guardan aquí. */
   sessions: { id: string; name: string; turns: Turn[] }[]
@@ -103,7 +104,23 @@ export interface State {
   folders: { id: string; role: Papel }[]
 }
 
-const SAVED = 'trazo.doc'
+// Cada copia tiene su propio borrador y chat en este navegador.
+const copyId = location.pathname.match(/^\/copia\/([a-f0-9]{32})$/)?.[1]
+const SAVED = copyId ? `trazo.doc.${copyId}` : 'trazo.doc'
+
+export function editCopy() {
+  if (!VIEWER || EMBEDDED || !state.viewerReady) return
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('')
+  const name = `Copia de ${state.doc.name}`.slice(0, 200)
+  try {
+    localStorage.setItem(`trazo.doc.${id}`, JSON.stringify({ ...state.doc, name }))
+  } catch {
+    alert('No se pudo guardar la copia en este navegador. Comprueba el espacio disponible.')
+    return
+  }
+  location.assign(`/copia/${id}`)
+}
+
 function loadDoc(): Doc {
   if (EMBEDDED || VIEWER) return emptyDoc()
   try {
@@ -113,6 +130,7 @@ function loadDoc(): Doc {
       if (d?.format === 'trazo') return normalizeDoc(d)
     }
   } catch {}
+  if (copyId) alert('Esta copia solo está disponible en el navegador donde se creó. Vuelve al enlace original para crear otra.')
   return emptyDoc()
 }
 
@@ -138,7 +156,8 @@ let state: State = {
   highlight: null,
   agentTargets: [],
   replaying: null,
-  embed: { titulo: '', readOnly: false, dirty: false, status: 'idle', message: '' },
+  viewerReady: false,
+  embed: { titulo: '', readOnly: !!VIEWER, dirty: false, status: 'idle', message: '' },
   palette: null,
   presenting: null,
   sessions: [],
@@ -182,7 +201,7 @@ export function useStore<T>(sel: (s: State) => T): T {
 }
 
 // Las conversaciones con Claude se guardan en el navegador (sin los documentos de antes y después, que pesan).
-const CHAT = 'trazo.chat'
+const CHAT = copyId ? `trazo.chat.${copyId}` : 'trazo.chat'
 const light = (t: Turn): Turn => ({ ...t, before: undefined, after: undefined, thinking: undefined, status: t.status === 'thinking' || t.status === 'streaming' ? 'stopped' : t.status })
 if (!EMBEDDED && !VIEWER) {
   try {
@@ -196,7 +215,7 @@ if (!EMBEDDED && !VIEWER) {
 let chatTimer = 0
 let lastTurns: Turn[] | null = null
 subscribe(() => {
-  if (EMBEDDED || state.turns === lastTurns) return
+  if (EMBEDDED || VIEWER || state.turns === lastTurns) return
   lastTurns = state.turns
   clearTimeout(chatTimer)
   chatTimer = window.setTimeout(() => {
@@ -224,17 +243,24 @@ export function switchSession(id: string | null, name?: string) {
 // Solo si el documento ha cambiado (pasar el ratón, la cámara o la selección no lo serializan).
 let saveTimer = 0
 let lastDoc: Doc = state.doc
+let saveFailed = false
 subscribe(() => {
   if (EMBEDDED || VIEWER || state.doc === lastDoc) return
   clearTimeout(saveTimer)
-  saveTimer = window.setTimeout(() => {
-    if (state.replaying || state.doc === lastDoc) return
-    try {
-      localStorage.setItem(SAVED, JSON.stringify(state.doc))
-      lastDoc = state.doc
-    } catch {}
-  }, 400)
+  saveTimer = window.setTimeout(saveDraft, 400)
 })
+function saveDraft() {
+  if (state.replaying || state.doc === lastDoc) return
+  try {
+    localStorage.setItem(SAVED, JSON.stringify(state.doc))
+    lastDoc = state.doc
+    saveFailed = false
+  } catch {
+    if (!saveFailed) alert('El navegador no pudo guardar los cambios. Usa Ctrl+S para descargar el documento.')
+    saveFailed = true
+  }
+}
+if (copyId && !EMBEDDED) window.addEventListener('pagehide', saveDraft)
 
 const HISTORY_MAX = 200
 

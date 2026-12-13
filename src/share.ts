@@ -18,15 +18,16 @@ export async function shareLink(): Promise<string> {
 /** Visor: carga el documento compartido, sin edición ni IA. */
 export async function startViewer() {
   if (!VIEWER) return
-  const res = await fetch(`/api/compartido/${VIEWER}`)
-  if (!res.ok) {
-    restore({ embed: { ...getState().embed, readOnly: true, titulo: 'Este enlace no existe o ya no está' } })
-    return
+  try {
+    const res = await fetch(`/api/compartido/${VIEWER}`)
+    if (!res.ok) throw new Error()
+    const doc = normalizeDoc((await res.json()) as Doc)
+    document.title = `${doc.name} · Trazo`
+    restore({ doc, viewerReady: true, past: [], future: [], embed: { ...getState().embed, readOnly: true, titulo: doc.name } })
+    requestAnimationFrame(() => zoomToFit())
+  } catch {
+    restore({ embed: { ...getState().embed, readOnly: true, titulo: 'No se pudo abrir el enlace compartido' } })
   }
-  const doc = normalizeDoc((await res.json()) as Doc)
-  document.title = `${doc.name} · Trazo`
-  restore({ doc, past: [], future: [], embed: { ...getState().embed, readOnly: true, titulo: doc.name } })
-  requestAnimationFrame(() => zoomToFit())
 }
 
 /** Diapositivas: los frames de nivel superior de la página, por filas (de arriba abajo) y de izquierda a derecha. */

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Play, MousePointer2, Frame, Square, Circle, Type, ImagePlus, Hand, PenTool, Shapes, Undo2, Redo2, FolderOpen, Save, Download, X, FileInput, Share2, Presentation, Copy, Cpu, Eraser } from 'lucide-react'
-import { EMBEDDED, VIEWER, commit, getState, redo, setState, undo, useStore, type Tool } from '../store.ts'
+import { EMBEDDED, VIEWER, commit, editCopy, getState, redo, setState, undo, useStore, type Tool } from '../store.ts'
 import { exportPdf, present, shareLink } from '../share.ts'
 import { embedClose, embedSave } from '../embed.ts'
 import { exportHtml, exportPng, openDoc, previewWeb, saveDoc } from '../io.ts'
@@ -26,6 +26,7 @@ export function TopBar() {
   const canUndo = useStore((s) => s.past.length > 0 && !s.aiBusy)
   const canRedo = useStore((s) => s.future.length > 0 && !s.aiBusy)
   const readOnly = useStore((s) => s.embed.readOnly)
+  const viewerReady = useStore((s) => s.viewerReady)
   const [menu, setMenu] = useState<null | 'zoom' | 'export' | 'image' | 'import' | 'share' | 'model'>(null)
 
   return (
@@ -114,6 +115,11 @@ export function TopBar() {
         </>}
         {VIEWER && <ZoomOnly />}
       </div>
+      {VIEWER && !EMBEDDED && viewerReady && (
+        <button className="btn primary edit-copy" onClick={editCopy} title="Crear una copia editable en este navegador">
+          <Copy size={15} aria-hidden />Editar una copia
+        </button>
+      )}
     </header>
   )
 }
