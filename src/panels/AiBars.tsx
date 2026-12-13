@@ -1,15 +1,38 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Columns3, LayoutList, Square, Undo2, Wand2 } from 'lucide-react'
-import { commit, getState, setState, useStore, type Speed } from '../store.ts'
+import { ArrowUp, Square, Undo2, X } from 'lucide-react'
+import { commit, getState, select, setState, useStore, type Speed } from '../store.ts'
 import { canUndoTurn, labelOf, runAI, runVariants, stopAI, stopReplay, undoTurn } from '../agent/runner.ts'
 import { canVary, type Doc } from '../doc.ts'
+import './AiBars.css'
 import { FolderChips, FolderPicker } from './Carpetas.tsx'
 
 /** Frame del que se piden variantes: el seleccionado o el frame que contiene la selección. */
 function varyTarget(doc: Doc, sel: string[]) {
   let n = sel.length === 1 ? doc.nodes[sel[0]] : undefined
   while (n && n.type !== 'frame') n = n.parent ? doc.nodes[n.parent] : undefined
-  return n && canVary(doc, n.id) ? n.id : null
+  return n && canVary(doc, n.id) ? n : null
+}
+
+export function AiTarget({ focus }: { focus: () => void }) {
+  const selection = useStore(s => s.selection)
+  const nodes = useStore(s => s.doc.nodes)
+  if (!selection.length) return null
+  const names = selection.map(id => nodes[id]?.name || id)
+  if (selection.length === 1) {
+    for (let id = nodes[selection[0]]?.parent; id; id = nodes[id]?.parent) {
+      names.unshift(nodes[id]?.name || id)
+    }
+  }
+  const path = names.join(selection.length === 1 ? ' › ' : ', ')
+  return (
+    <div className="ai-target">
+      <span>{selection.length === 1 ? 'Destino' : `${selection.length} capas`}</span>
+      <span className="ai-path" title={path} tabIndex={0} dir="rtl"><bdi>{path}</bdi></span>
+      <button className="icon-btn" aria-label="Quitar selección" title="Quitar selección" onClick={() => { select([]); focus() }}>
+        <X size={15} />
+      </button>
+    </div>
+  )
 }
 
 export function SpeedControl() {
@@ -27,6 +50,20 @@ export function SpeedControl() {
   )
 }
 
+export function useAiDraft() {
+  const ref = useRef<HTMLTextAreaElement>(null)
+  const [text, setText] = useState('')
+  const send = async (frame?: string) => {
+    if (getState().aiBusy || (!frame && !text.trim())) return
+    ref.current?.focus()
+    setText('')
+    if (frame) await runVariants(frame, text)
+    else await runAI(text)
+    if (getState().turns.at(-1)?.status === 'error') setText(draft => draft || text)
+  }
+  return { ref, text, setText, send }
+}
+
 /** Barra de la IA, abajo en el centro del lienzo. */
 export function PromptBar({ expanded, expand }: { expanded: boolean; expand: (open: boolean) => void }) {
   const busy = useStore((s) => s.aiBusy)
@@ -34,8 +71,7 @@ export function PromptBar({ expanded, expand }: { expanded: boolean; expand: (op
   const nsel = useStore((s) => s.selection.length)
   const vary = useStore((s) => varyTarget(s.doc, s.selection))
   const readOnly = useStore((s) => s.embed.readOnly)
-  const [text, setText] = useState('')
-  const ref = useRef<HTMLTextAreaElement>(null)
+  const { ref, text, setText, send } = useAiDraft()
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -57,15 +93,10 @@ export function PromptBar({ expanded, expand }: { expanded: boolean; expand: (op
     el.style.height = Math.min(160, el.scrollHeight) + 'px'
   }, [text, expanded])
 
-  const send = () => {
-    if (busy || !text.trim()) return
-    runAI(text)
-    setText('')
-  }
-
   return (
     <div hidden={!expanded} className="prompt-bar" onPointerDown={(e) => e.stopPropagation()}>
       {!readOnly && <FolderChips />}
+      <AiTarget focus={() => ref.current?.focus()} />
       <textarea
         ref={ref}
         rows={1}
@@ -86,9 +117,9 @@ export function PromptBar({ expanded, expand }: { expanded: boolean; expand: (op
       {!busy && !readOnly && <ModePicker />}
       {!busy && !readOnly && <StylePicker />}
       {!busy && !readOnly && (
-        <button className="vary" disabled={!vary} onClick={() => { if (vary) { runVariants(vary, text); setText('') } }}
-          title={vary ? 'Tres versiones del frame a la vez (lo que escribas se aplica a las tres)' : 'Selecciona un frame para pedir variantes'}>
-          <Columns3 size={16} strokeWidth={1.75} /> Variantes
+        <button className="vary ai-variants" disabled={!vary} onClick={() => { if (vary) send(vary.id) }}
+          title={vary ? `Tres versiones de ${vary.name || vary.id} con la misma petición` : 'Selecciona un frame para pedir variantes'}>
+          Variantes{vary && <span>{vary.name || vary.id}</span>}
         </button>
       )}
       {busy ? (
@@ -96,7 +127,7 @@ export function PromptBar({ expanded, expand }: { expanded: boolean; expand: (op
           <Square size={14} fill="currentColor" />
         </button>
       ) : (
-        <button className="send" title="Enviar  Intro" aria-label="Enviar" disabled={!text.trim()} onClick={send}>
+        <button className="send" title="Enviar  Intro" aria-label="Enviar" disabled={!text.trim()} onClick={() => send()}>
           <ArrowUp size={18} strokeWidth={2.25} />
         </button>
       )}
@@ -110,22 +141,36 @@ const MODOS = [
   { id: 'mejorar_web', nombre: 'Mejorar web', ayuda: 'Rediseña una web que ya existe respetando su contenido; cada texto que cambie, para aprobar' },
 ] as const
 
+function usePicker() {
+  const button = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: PointerEvent) => {
+      if (!button.current?.parentElement?.contains(e.target as Node)) setOpen(false)
+    }
+    window.addEventListener('pointerdown', close, true)
+    return () => window.removeEventListener('pointerdown', close, true)
+  }, [open])
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Escape' || !open) return
+    e.stopPropagation()
+    setOpen(false)
+    button.current?.focus()
+  }
+  return { button, open, setOpen, onKeyDown }
+}
+
 /** Modo del encargo (Auto, Desde cero o Mejorar web) y la web de referencia (ruta local dentro de TRAZO_REF_ROOT o URL https). */
 function ModePicker() {
   const mode = useStore((s) => s.aiMode)
   const ref = useStore((s) => s.aiRef)
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (!open) return
-    const close = () => setOpen(false)
-    window.addEventListener('pointerdown', close)
-    return () => window.removeEventListener('pointerdown', close)
-  }, [open])
+  const { button, open, setOpen, onKeyDown } = usePicker()
   const cur = MODOS.find((m) => m.id === mode) ?? MODOS[0]
   return (
-    <div className="style-pick mode-pick" onPointerDown={(e) => e.stopPropagation()}>
-      <button className={`vary${mode !== 'auto' || ref ? ' on' : ''}`} onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-expanded={open} aria-label={`Modo: ${cur.nombre}`} title={cur.ayuda}>
-        <Wand2 size={16} strokeWidth={1.75} /> {cur.nombre}{ref ? ` · ${ref.split('/').pop()!.slice(0, 22)}` : ''}
+    <div className="style-pick mode-pick" onKeyDown={onKeyDown}>
+      <button ref={button} className={`vary${mode !== 'auto' || ref ? ' on' : ''}`} onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-expanded={open} aria-label={`Modo: ${cur.nombre}`} title={cur.ayuda}>
+        Modo<span>{cur.nombre}{ref ? ` · ${ref.split('/').pop()!.slice(0, 22)}` : ''}</span>
       </button>
       {open && (
         <div className="popover up mode-pop" role="dialog" aria-label="Modo del encargo">
@@ -138,7 +183,7 @@ function ModePicker() {
           </div>
           <label className="mode-ref">Web de referencia
             <input value={ref} spellCheck={false} placeholder="/ruta/a/tu/web.html o https://…" aria-label="Web de referencia"
-              onChange={(e) => setState({ aiRef: e.target.value.trim() })} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') setOpen(false) }} />
+              onChange={(e) => setState({ aiRef: e.target.value.trim() })} onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter') { setOpen(false); button.current?.focus() } }} />
           </label>
         </div>
       )}
@@ -153,29 +198,24 @@ const estilosListos = fetch('/api/estilos').then((r) => r.json()).then((x) => (e
 /** Estilo de organización del documento: automático (lo detecta la petición), uno concreto o ninguno. */
 function StylePicker() {
   const style = useStore((s) => s.doc.style)
-  const [open, setOpen] = useState(false)
+  const { button, open, setOpen, onKeyDown } = usePicker()
   const [, ready] = useState(0)
   useEffect(() => {
     estilosListos.then(() => ready(1))
   }, [])
-  useEffect(() => {
-    if (!open) return
-    const close = () => setOpen(false)
-    window.addEventListener('pointerdown', close)
-    return () => window.removeEventListener('pointerdown', close)
-  }, [open])
   const options = [{ id: undefined, nombre: 'Automático' }, ...estilos, { id: 'ninguno', nombre: 'Sin estilo' }]
   const current = options.find((o) => o.id === style) ?? options[0]
   const pick = (id: string | undefined) => {
     setOpen(false)
+    button.current?.focus()
     const { style: _, ...doc } = getState().doc
     if (id !== style) commit(id ? { ...doc, style: id } : doc)
   }
   return (
-    <div className="style-pick" onPointerDown={(e) => e.stopPropagation()}>
-      <button className={`vary${style && style !== 'ninguno' ? ' on' : ''}`} onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open}
+    <div className="style-pick" onKeyDown={onKeyDown}>
+      <button ref={button} className={`vary${style && style !== 'ninguno' ? ' on' : ''}`} onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open}
         title="Estilo de organización: Automático lo elige según la petición">
-        <LayoutList size={16} strokeWidth={1.75} /> {current.nombre}
+        Estilo<span>{current.nombre}</span>
       </button>
       {open && (
         <div className="popover up" role="menu">
@@ -227,7 +267,7 @@ export function AgentBar() {
   else text = 'Hecho'
 
   return (
-    <div className={`agent-bar${t.status === 'error' && !busy ? ' error' : ''}`} onPointerDown={(e) => e.stopPropagation()}>
+    <div data-working={busy} className={`agent-bar${t.status === 'error' && !busy ? ' error' : ''}`} onPointerDown={(e) => e.stopPropagation()}>
       <span className="who"><span className="mark" />{many ? 'Claude A · B · C' : 'Claude'}</span>
       <span className="what" title={text}>{text}{busy && (!current || many) && <i className="dots" />}</span>
       {busy && !replaying && t.steps.length === 0 && t.thinking && <span className="thinking">{lastLine(t.thinking)}</span>}

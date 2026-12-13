@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { Plus, PenLine, Move, Trash2, Play, Undo2, CircleAlert, Rows3, Variable, FileText, MessageSquarePlus, ArrowUp, Lightbulb, Check, RotateCcw } from 'lucide-react'
 import { commit, getState, setState, switchSession, useStore, type Step, type Turn } from '../store.ts'
 import { updateNode } from '../doc.ts'
-import { canUndoTurn, focusNode, labelOf, replayTurn, runAI, undoTurn } from '../agent/runner.ts'
-import { SpeedControl, estiloNombre } from './AiBars.tsx'
+import { canUndoTurn, focusNode, labelOf, replayTurn, undoTurn } from '../agent/runner.ts'
+import { AiTarget, SpeedControl, estiloNombre, useAiDraft } from './AiBars.tsx'
 import { FolderPicker, TurnFolders } from './Carpetas.tsx'
 
 const OP_ICON = { create: Plus, update: PenLine, move: Move, delete: Trash2, component: Rows3, var: Variable, page: FileText, brand: Lightbulb, cambio: PenLine } as const
@@ -48,17 +48,17 @@ function Sessions() {
 
 /** Escribir a Claude desde el panel (igual que la barra del lienzo). */
 function ChatInput() {
-  const [text, setText] = useState('')
+  const { ref, text, setText, send } = useAiDraft()
   const busy = useStore((s) => s.aiBusy)
   const ro = useStore((s) => s.embed.readOnly)
   if (ro) return null
-  const send = () => { if (!busy && text.trim()) { runAI(text); setText('') } }
   return (
     <div className="chat-input">
-      <textarea rows={2} value={text} placeholder="Escribe a Claude" aria-label="Mensaje para Claude" onChange={(e) => setText(e.target.value)}
+      <AiTarget focus={() => ref.current?.focus()} />
+      <textarea ref={ref} rows={2} value={text} placeholder="Escribe a Claude" aria-label="Mensaje para Claude" onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} />
       {!busy && <FolderPicker compact />}
-      <button className="send" disabled={busy || !text.trim()} title="Enviar  Intro" aria-label="Enviar" onClick={send}><ArrowUp size={16} strokeWidth={2.25} /></button>
+      <button className="send" disabled={busy || !text.trim()} title="Enviar  Intro" aria-label="Enviar" onClick={() => send()}><ArrowUp size={16} strokeWidth={2.25} /></button>
     </div>
   )
 }
