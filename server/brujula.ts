@@ -5,6 +5,7 @@
 // Sin las variables no hace nada: Trazo funciona como siempre.
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join, sep } from 'node:path'
+import { lint } from '@google/design.md/linter'
 import type { Kind } from './gusto.ts'
 import type { Doc, TNode } from '../shared/ops.ts'
 
@@ -164,16 +165,33 @@ const esLibre = (f: string) => LIBRES.test(f.trim())
 
 function leer(file: string): string | null { try { return readFileSync(file, 'utf8') } catch { return null } }
 
+// Conserva las referencias como inspiración. Solo los errores llegan al registro del servidor.
+function comprobarDesign(filePath: string, md: string) {
+  try {
+    const { findings, summary } = lint(md, { filePath })
+    const error = findings.find((f) => f.severity === 'error')
+    if (error) console.warn(`[Trazo] ${filePath} · errores: ${summary.errors} · ${error.rule ?? 'sin regla'} · ${error.path ?? ''} ${error.message}`)
+  } catch {
+    console.warn(`[Trazo] No se pudo validar ${filePath}`)
+  }
+}
+
 /** Carga la brújula de las variables de entorno (o de las rutas dadas). Sin ruta o sin archivo, null. */
 export function cargar(rutas: { brujula?: string; designDir?: string } = { brujula: process.env.TRAZO_BRUJULA, designDir: process.env.TRAZO_DESIGN_MD_DIR }) {
   const md = rutas.brujula ? leer(rutas.brujula) : null
   if (!md && !rutas.designDir) return null
   const dir = rutas.designDir && existsSync(rutas.designDir) ? realpathSync(rutas.designDir) : null
+  const comprobados = new Map<string, string>()
   const design = (marca: string): Design | null => {
     if (!dir || !/^[a-z0-9][a-z0-9.-]*$/i.test(marca)) return null
     const f = join(dir, marca, 'DESIGN.md')
     try { if (!realpathSync(f).startsWith(dir + sep)) return null } catch { return null }
     const t = leer(f)
+    if (t === null) return null
+    if (comprobados.get(f) !== t) {
+      comprobarDesign(f, t)
+      comprobados.set(f, t)
+    }
     return t ? parseDesign(marca, t) : null
   }
   return { brujula: md ? parseBrujula(md) : { prefs: [], mapa: {}, ideas: [] }, design }
