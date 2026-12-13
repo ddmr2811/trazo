@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { emptyDoc, normalizeDoc, relayout, syncedFrom, type Doc, type Op } from './doc.ts'
+import { migrateCopies, newCopyId, openCopies, readCopy, saveCopy, type CopyInfo } from './copies.ts'
 import { syncDesign } from './components.ts'
 
 export type Tool = 'select' | 'frame' | 'rect' | 'ellipse' | 'text' | 'hand' | 'scale' | 'pen'
@@ -105,37 +106,27 @@ export interface State {
 }
 
 // Cada copia tiene su propio borrador y chat en este navegador.
-const copyId = location.pathname.match(/^\/copia\/([a-f0-9]{32})$/)?.[1]
-const SAVED = copyId ? `trazo.doc.${copyId}` : 'trazo.doc'
+export const copyId = location.pathname.match(/^\/copia\/([a-f0-9]{32})$/)?.[1]
+let copyDB: IDBDatabase | undefined
+let copying = false
 
-export function editCopy() {
-  if (!VIEWER || EMBEDDED || !state.viewerReady) return
-  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('')
+export async function editCopy() {
+  if (!VIEWER || EMBEDDED || !state.viewerReady || copying) return
+  copying = true
+  const id = newCopyId()
   const name = `Copia de ${state.doc.name}`.slice(0, 200)
   try {
-    localStorage.setItem(`trazo.doc.${id}`, JSON.stringify({ ...state.doc, name }))
+    await saveCopy(await openCopies(), id, name, JSON.stringify({ ...state.doc, name })).done
+    location.assign(`/copia/${id}`)
   } catch {
     alert('No se pudo guardar la copia en este navegador. Comprueba el espacio disponible.')
-    return
+  } finally {
+    copying = false
   }
-  location.assign(`/copia/${id}`)
-}
-
-function loadDoc(): Doc {
-  if (EMBEDDED || VIEWER) return emptyDoc()
-  try {
-    const raw = localStorage.getItem(SAVED)
-    if (raw) {
-      const d = JSON.parse(raw)
-      if (d?.format === 'trazo') return normalizeDoc(d)
-    }
-  } catch {}
-  if (copyId) alert('Esta copia solo está disponible en el navegador donde se creó. Vuelve al enlace original para crear otra.')
-  return emptyDoc()
 }
 
 let state: State = {
-  doc: loadDoc(),
+  doc: emptyDoc(),
   selection: [],
   hover: null,
   tool: 'select',
@@ -201,30 +192,44 @@ export function useStore<T>(sel: (s: State) => T): T {
 }
 
 // Las conversaciones con Claude se guardan en el navegador (sin los documentos de antes y después, que pesan).
-const CHAT = copyId ? `trazo.chat.${copyId}` : 'trazo.chat'
 const light = (t: Turn): Turn => ({ ...t, before: undefined, after: undefined, thinking: undefined, status: t.status === 'thinking' || t.status === 'streaming' ? 'stopped' : t.status })
-if (!EMBEDDED && !VIEWER) {
+
+// Cargar antes de montar el editor para no guardar un documento vacío durante la lectura.
+export async function initDraft() {
+  if (EMBEDDED || VIEWER) return true
+  if (location.pathname.startsWith('/copia/') && !copyId) return false
+  await migrateCopies()
+  let raw, chat, info
+  if (copyId) {
+    const db = await openCopies()
+    const saved = await readCopy(db, copyId)
+    if (!saved?.doc) return false
+    copyDB = db
+    info = saved.info
+    raw = saved.doc
+    chat = saved.chat
+  } else {
+    raw = localStorage.getItem('trazo.doc')
+    chat = localStorage.getItem('trazo.chat')
+  }
+  if (raw) {
+    const d = JSON.parse(raw)
+    if (d?.format !== 'trazo') throw new Error()
+    state.doc = normalizeDoc(d)
+  }
   try {
-    const c = JSON.parse(localStorage.getItem(CHAT) ?? 'null')
+    const c = JSON.parse(chat ?? 'null')
     if (c?.sessions?.length) {
       const cur = c.sessions.find((x: { id: string }) => x.id === c.session) ?? c.sessions[0]
       state = { ...state, sessions: c.sessions, session: cur.id, turns: cur.turns ?? [] }
     }
   } catch {}
+  confirmed = queued = { doc: state.doc, turns: state.turns, info }
+  subscribe(scheduleSave)
+  window.addEventListener('pagehide', saveDraft)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) void saveDraft() })
+  return true
 }
-let chatTimer = 0
-let lastTurns: Turn[] | null = null
-subscribe(() => {
-  if (EMBEDDED || VIEWER || state.turns === lastTurns) return
-  lastTurns = state.turns
-  clearTimeout(chatTimer)
-  chatTimer = window.setTimeout(() => {
-    try {
-      const sessions = withCurrent(state).map((x) => ({ ...x, turns: x.turns.slice(-40).map(light) }))
-      localStorage.setItem(CHAT, JSON.stringify({ sessions, session: state.session }))
-    } catch {}
-  }, 800)
-})
 
 /** Sesiones con la activa al día. */
 function withCurrent(s: State) {
@@ -242,25 +247,63 @@ export function switchSession(id: string | null, name?: string) {
 // Guardado automático en el navegador.
 // Solo si el documento ha cambiado (pasar el ratón, la cámara o la selección no lo serializan).
 let saveTimer = 0
-let lastDoc: Doc = state.doc
+// Mantener la última revisión confirmada incluso si fallan varias escrituras seguidas.
+let confirmed: Pick<State, 'doc' | 'turns'> & { info?: CopyInfo }
+let queued: typeof confirmed
 let saveFailed = false
-subscribe(() => {
-  if (EMBEDDED || VIEWER || state.doc === lastDoc) return
-  clearTimeout(saveTimer)
+let pending = Promise.resolve(true)
+function scheduleSave() {
+  if (state.replaying || (state.doc === queued.doc && state.turns === queued.turns) || saveTimer) return
   saveTimer = window.setTimeout(saveDraft, 400)
-})
-function saveDraft() {
-  if (state.replaying || state.doc === lastDoc) return
+}
+export async function saveDraft(): Promise<boolean> {
+  clearTimeout(saveTimer)
+  saveTimer = 0
+  if (state.replaying || (state.doc === queued.doc && state.turns === queued.turns)) return pending
+  const { doc, turns, session } = state
   try {
-    localStorage.setItem(SAVED, JSON.stringify(state.doc))
-    lastDoc = state.doc
+    const raw = doc !== queued.doc ? JSON.stringify(doc) : undefined
+    let chat
+    if (turns !== queued.turns) {
+      const sessions = withCurrent(state).map((x) => ({ ...x, turns: x.turns.slice(-40).map(light) }))
+      chat = JSON.stringify({ sessions, session })
+    }
+    if (copyDB && copyId) {
+      const saved = saveCopy(copyDB, copyId, doc.name, raw, chat, queued.info)
+      const next = queued = { doc, turns, info: saved.info }
+      pending = saved.done.then(() => {
+        confirmed = next
+        saveFailed = false
+        return true
+      }, () => {
+        if (queued === next) {
+          queued = confirmed
+          pending = Promise.resolve(true)
+        }
+        return warnSave()
+      })
+      return pending
+    }
+    if (raw !== undefined) {
+      localStorage.setItem('trazo.doc', raw)
+      queued.doc = doc
+    }
+    if (chat !== undefined) {
+      localStorage.setItem('trazo.chat', chat)
+      queued.turns = turns
+    }
     saveFailed = false
+    return true
   } catch {
-    if (!saveFailed) alert('El navegador no pudo guardar los cambios. Usa Ctrl+S para descargar el documento.')
-    saveFailed = true
+    return warnSave()
   }
 }
-if (copyId && !EMBEDDED) window.addEventListener('pagehide', saveDraft)
+
+function warnSave() {
+  if (!saveFailed) alert('No se pudieron guardar los cambios. Usa Ctrl+S para descargar el documento. Comprueba el espacio disponible y si otra pestaña cambió la copia.')
+  saveFailed = true
+  return false
+}
 
 const HISTORY_MAX = 200
 

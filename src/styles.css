@@ -46,6 +46,15 @@ button:disabled { cursor: default; opacity: 0.35; }
 .pop-wrap { position: relative; }
 .popover { position: absolute; top: calc(100% + 6px); left: 0; z-index: 50; min-width: 220px; padding: 4px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 6px; box-shadow: 0 12px 32px #0008; }
 .popover.right { left: auto; right: 0; }
+.draft-error { padding: 20px; text-align: center; }
+.copies { width: min(320px, 100vw - 28px); max-height: 65vh; overflow: auto; }
+.copies .pop-head { margin-bottom: 6px; }
+.copy-row { display: grid; grid-template-columns: minmax(0, 1fr) 34px; align-items: center; }
+.copy-row .menu-item { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.copy-row .menu-item:disabled { opacity: 1; background: var(--accent-soft); }
+.copy-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.copy-row small { opacity: .8; }
+.copy-row .tool:hover:not(:disabled) { background: var(--line-2); }
 .menu-item { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 16px; padding: 7px 10px; border: 0; background: transparent; border-radius: var(--radius); text-align: left; }
 .menu-item:hover { background: var(--accent); color: #fff; }
 .menu-item kbd { font: 11px var(--mono); color: var(--dim); }

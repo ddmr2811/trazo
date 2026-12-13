@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Play, MousePointer2, Frame, Square, Circle, Type, ImagePlus, Hand, PenTool, Shapes, Undo2, Redo2, FolderOpen, Save, Download, X, FileInput, Share2, Presentation, Copy, Cpu, Eraser } from 'lucide-react'
-import { EMBEDDED, VIEWER, commit, editCopy, getState, redo, setState, undo, useStore, type Tool } from '../store.ts'
+import { Play, MousePointer2, Frame, Square, Circle, Type, ImagePlus, Hand, PenTool, Shapes, Undo2, Redo2, FolderOpen, Save, Download, X, FileInput, Share2, Presentation, Copy, Cpu, Eraser, Files, Trash2 } from 'lucide-react'
+import { EMBEDDED, VIEWER, commit, copyId, editCopy, getState, saveDraft, redo, setState, undo, useStore, type Tool } from '../store.ts'
+import { deleteCopy, listCopies, type CopyInfo } from '../copies.ts'
 import { exportPdf, present, shareLink } from '../share.ts'
 import { embedClose, embedSave } from '../embed.ts'
 import { exportHtml, exportPng, openDoc, previewWeb, saveDoc } from '../io.ts'
@@ -27,7 +28,7 @@ export function TopBar() {
   const canRedo = useStore((s) => s.future.length > 0 && !s.aiBusy)
   const readOnly = useStore((s) => s.embed.readOnly)
   const viewerReady = useStore((s) => s.viewerReady)
-  const [menu, setMenu] = useState<null | 'zoom' | 'export' | 'image' | 'import' | 'share' | 'model'>(null)
+  const [menu, setMenu] = useState<null | 'zoom' | 'export' | 'image' | 'import' | 'share' | 'model' | 'copies'>(null)
 
   return (
     <header className="topbar">
@@ -77,6 +78,10 @@ export function TopBar() {
         <button className="tool" title="Rehacer  Ctrl+Shift+Z" aria-label="Rehacer" disabled={!canRedo} onClick={redo}><Redo2 size={18} strokeWidth={1.75} /></button>
         <span className="sep" />
         {!EMBEDDED && <button className="tool" title="Abrir  Ctrl+O" aria-label="Abrir" onClick={openDoc}><FolderOpen size={18} strokeWidth={1.75} /></button>}
+        {!EMBEDDED && <div className="pop-wrap">
+          <button className="tool" title="Copias locales" aria-label="Copias locales" aria-expanded={menu === 'copies'} onClick={() => setMenu(menu === 'copies' ? null : 'copies')}><Files size={18} strokeWidth={1.75} /></button>
+          {menu === 'copies' && <Popover onClose={() => setMenu(null)} right><Copies /></Popover>}
+        </div>}
         {!EMBEDDED && <button className="tool" title="Guardar  Ctrl+S" aria-label="Guardar" onClick={saveDoc}><Save size={18} strokeWidth={1.75} /></button>}
         <div className="pop-wrap">
           <button className="tool" title="Importar" aria-label="Importar" onClick={() => setMenu(menu === 'import' ? null : 'import')}><FileInput size={18} strokeWidth={1.75} /></button>
@@ -209,6 +214,39 @@ function ImageUrl({ onDone }: { onDone: (url: string) => void }) {
       <button className="btn primary" disabled={!ok}>Insertar</button>
     </form>
   )
+}
+
+function Copies() {
+  const [rows, setRows] = useState<CopyInfo[]>()
+  const [error, setError] = useState(false)
+  useEffect(() => { listCopies().then(setRows).catch(() => setError(true)) }, [])
+  const open = async (path: string) => {
+    if (await saveDraft()) location.assign(path)
+  }
+  const remove = async (row: CopyInfo) => {
+    if (!confirm(`¿Eliminar «${row.name}» y su chat de este navegador? El original compartido se conserva. Esta acción no se puede deshacer.`)) return
+    try {
+      await deleteCopy(row)
+      setRows((list) => list?.filter((item) => item.id !== row.id))
+    } catch {
+      alert('No se pudo eliminar la copia. Vuelve a abrir la lista por si ha cambiado.')
+    }
+  }
+  return <div className="copies" role="dialog" aria-label="Copias locales">
+    {copyId && <button className="menu-item" onClick={() => open('/')}>Volver al borrador principal</button>}
+    <p className="pop-head">{error ? 'No se pudieron leer las copias' : !rows ? 'Cargando…' : rows.length ? 'Copias en este navegador' : 'No hay copias en este navegador'}</p>
+    {rows?.map((row) => {
+      const current = copyId === row.id
+      const size = (row.docBytes + row.chatBytes) / 1024
+      return <div className="copy-row" key={row.id}>
+        <button className="menu-item" title={row.name} aria-current={current} disabled={current} onClick={() => open('/copia/' + row.id)}>
+          <span>{row.name || 'Sin título'}</span>
+          <small>{current ? 'Abierta · ' : ''}{new Date(row.updated).toLocaleString('es')} · {size < 1024 ? Math.ceil(size) + ' KB' : (size / 1024).toFixed(1) + ' MB'}</small>
+        </button>
+        {!current && <button className="tool" title="Eliminar copia" aria-label={`Eliminar copia ${row.name}`} onClick={() => remove(row)}><Trash2 size={16} /></button>}
+      </div>
+    })}
+  </div>
 }
 
 function ShareBox() {
