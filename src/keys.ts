@@ -1,12 +1,12 @@
 // Atajos de teclado (los de Figma) y portapapeles.
 import { EMBEDDED, commit, getState, redo, select, setState, undo, type Tool } from './store.ts'
 import { absPos, defaults, duplicate, extract, frameAt, insertNode, newId, pasteNodes, removeNode, reparent, updateNode, type TNode } from './doc.ts'
-import { isTyping, unionBounds, zoomAt } from './canvas/Canvas.tsx'
+import { fittedTo, flyTo, isTyping, stopFly, unionBounds, zoomAt } from './canvas/Canvas.tsx'
 import { exportPng, openDoc, saveDoc } from './io.ts'
 import { embedSave } from './embed.ts'
 import { alignSelection, autoLayoutSelection, createComponent, detachSelection, distributeSelection, flipSelection, groupSelection, importSvgText, ungroupSelection } from './commands.ts'
 import { finishPen } from './vector.ts'
-import { present } from './share.ts'
+import { present, slides } from './share.ts'
 
 const TOOLS: Record<string, Tool> = { v: 'select', f: 'frame', a: 'frame', r: 'rect', o: 'ellipse', t: 'text', h: 'hand', k: 'scale', p: 'pen' }
 const CLIP_TAG = 'trazo/nodes:'
@@ -17,12 +17,14 @@ function canvasSize() {
   return { w: el.width, h: el.height }
 }
 
-export function zoomToFit(ids?: string[]) {
+/** Cámara que encuadra unas capas (o toda la página) en el hueco libre del lienzo. */
+export function fitCamera(ids?: string[]) {
   const s = getState()
   const list = ids?.length ? ids : s.doc.root
-  if (!list.length) return setState({ camera: { x: 80, y: 80, z: 1 } })
+  const size = canvasSize()
+  if (!list.length) return { camera: { x: 80, y: 80, z: 1 }, size }
   const b = unionBounds(s.doc, list)
-  const { w, h } = canvasSize()
+  const { w, h } = size
   // El encuadre termina donde empieza el primer control flotante inferior.
   const bar = document.querySelector('.prompt-bar:not([hidden])') ?? document.querySelector('.tools')
   const available = bar?.getClientRects().length
@@ -30,7 +32,44 @@ export function zoomToFit(ids?: string[]) {
     : h - 80
   const pad = Math.min(64, w * 0.08, available * 0.12)
   const z = Math.min(4, Math.max(0.02, Math.min((w - pad * 2) / Math.max(b.w, 1), (available - pad * 2) / Math.max(b.h, 1))))
-  setState({ camera: { z, x: w / 2 - (b.x + b.w / 2) * z, y: available / 2 - (b.y + b.h / 2) * z } })
+  return { camera: { z, x: w / 2 - (b.x + b.w / 2) * z, y: available / 2 - (b.y + b.h / 2) * z }, size }
+}
+
+/** Encuadra unas capas o toda la página; `animate` hace un viaje corto en vez de un salto. */
+export function zoomToFit(ids?: string[], animate = false) {
+  const { camera, size } = fitCamera(ids)
+  if (animate) return flyTo(camera, size)
+  stopFly()
+  fittedTo(size.w, size.h)
+  setState({ camera })
+}
+
+/** Frame de nivel superior que se está viendo: el que contiene el centro del lienzo o el más cercano. */
+export function currentFrame(list = slides()) {
+  const s = getState()
+  const el = document.querySelector('.canvas')?.getBoundingClientRect()
+  if (!el || !list.length) return -1
+  const c = s.camera
+  const x = (el.width / 2 - c.x) / c.z
+  const y = (el.height / 2 - c.y) / c.z
+  let best = -1
+  let score = Infinity
+  list.forEach((id, i) => {
+    const n = s.doc.nodes[id]
+    const out = Math.hypot(Math.max(n.x - x, 0, x - n.x - n.w), Math.max(n.y - y, 0, y - n.y - n.h))
+    const d = (out ? 1e9 + out : 0) + Math.hypot(n.x + n.w / 2 - x, n.y + n.h / 2 - y)
+    if (d < score) { score = d; best = i }
+  })
+  return best
+}
+
+/** Anterior (-1) o siguiente (1) frame de la página, en orden de lectura. La selección no cambia. */
+export function goFrame(dir: 1 | -1) {
+  const list = slides()
+  const i = currentFrame(list)
+  if (i < 0) return
+  const to = Math.max(0, Math.min(list.length - 1, i + dir))
+  zoomToFit([list[to]], true)
 }
 
 export function zoomBy(f: number) {
@@ -165,6 +204,7 @@ export function installKeys() {
     if (e.shiftKey && e.code === 'Digit1') { zoomToFit(); return }
     if (e.shiftKey && e.code === 'Digit2') { zoomToFit(s.selection); return }
     if (e.shiftKey && e.code === 'Digit0') { zoomBy(1 / s.camera.z); return }
+    if (e.code === 'KeyN' && !e.altKey) { e.preventDefault(); goFrame(e.shiftKey ? -1 : 1); return }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelection(); return }
     if (s.pen && (e.key === 'Escape' || e.key === 'Enter')) { e.preventDefault(); finishPen(false); return }
     if (s.editingPath && (e.key === 'Escape' || e.key === 'Enter')) { setState({ editingPath: null }); return }

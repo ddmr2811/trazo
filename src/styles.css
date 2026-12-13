@@ -506,3 +506,52 @@ textarea { font: inherit; color: inherit; }
   .app:not(.viewer) .actions { justify-content: space-between; gap: 0; }
   .app:not(.viewer) .actions > .tool, .actions > .pop-wrap > button { width: min(34px, (100vw - 120px) / 8); padding: 0; justify-content: center; }
 }
+
+/* Árbol de capas: búsqueda, plegado y selección fácil de encontrar. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.layer-search { display: flex; flex: none; align-items: center; gap: 6px; height: 30px; margin: 8px 8px 2px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: var(--panel-2); color: var(--faint); }
+.layer-search:focus-within { border-color: var(--accent); color: var(--dim); }
+.layer-search input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; outline: none; }
+.layer-search input::placeholder { color: var(--faint); }
+.layers { padding: 4px 0 12px; }
+.layer { height: 28px; gap: 5px; margin: 0 6px; border-radius: 5px; outline-offset: -2px; }
+.layer.top .layer-name { font-weight: 550; }
+.layer.on { background: #2456f53d; color: #fff; }
+.layer.on.hover { background: #2456f552; }
+.layer.context .layer-name { color: var(--faint); }
+.layer.drop-before::before, .layer.drop-after::after { left: 4px; right: 4px; }
+.twist { flex: none; display: grid; place-items: center; width: 16px; height: 22px; color: var(--faint); border-radius: 3px; }
+.twist svg { transition: transform 0.12s ease-out; }
+.twist.open svg { transform: rotate(90deg); }
+.twist:has(svg):hover { color: var(--text); }
+.layer .rename { flex: 1; min-width: 0; height: 22px; padding: 0 5px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); outline: none; }
+
+/* Acciones de la selección. */
+.sel-menu { position: fixed; z-index: 60; min-width: 230px; padding: 4px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 12px 32px #0008; }
+.menu-item:focus-visible { outline: none; background: var(--accent); color: #fff; }
+.menu-item:focus-visible kbd { color: #fffc; }
+.menu-item:disabled:hover { background: transparent; color: inherit; }
+.menu-item.danger { color: #ff9a8d; }
+.menu-item.danger:hover:not(:disabled), .menu-item.danger:focus-visible { background: #a8322a; color: #fff; }
+
+/* Vista del lienzo: frames, ajustar y zoom, arriba a la derecha y fuera de la obra. */
+.view-nav { position: absolute; top: 12px; right: 12px; z-index: 12; display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid #ffffff1f; border-radius: 12px; background: #1b1d22; box-shadow: 0 6px 20px #0005; }
+.stage:has(.agent-bar) .view-nav { top: 62px; }
+.app.presenting .view-nav { display: none; }
+.view-frames { display: flex; align-items: center; gap: 2px; margin-right: 1px; padding-right: 3px; border-right: 1px solid #ffffff14; }
+.view-btn, .view-frame, .view-zoom { height: 30px; border: 0; border-radius: 9px; background: transparent; color: var(--dim); }
+.view-btn { display: grid; place-items: center; width: 30px; }
+.view-btn:hover:not(:disabled), .view-frame:hover, .view-zoom:hover, .view-zoom[aria-expanded=true] { background: #ffffff12; color: var(--text); }
+.view-frame { display: flex; align-items: center; gap: 8px; max-width: 220px; padding: 0 8px; color: var(--text); }
+.view-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.view-count { color: var(--dim); font: 11px var(--mono); font-variant-numeric: tabular-nums; }
+.view-zoom { min-width: 54px; padding: 0 8px; font-variant-numeric: tabular-nums; }
+.view-nav .popover { top: calc(100% + 8px); }
+@container (max-width: 560px) {
+  .view-name { display: none; }
+  .view-nav { top: 8px; right: 8px; }
+}
+@media (pointer: coarse) {
+  .view-btn, .view-frame, .view-zoom { height: 40px; }
+  .view-btn { width: 40px; }
+}

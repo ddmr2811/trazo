@@ -4,7 +4,7 @@ import { EMBEDDED, VIEWER, commit, editCopy, getState, redo, setState, undo, use
 import { exportPdf, present, shareLink } from '../share.ts'
 import { embedClose, embedSave } from '../embed.ts'
 import { exportHtml, exportPng, openDoc, previewWeb, saveDoc } from '../io.ts'
-import { addImage, zoomBy, zoomToFit } from '../keys.ts'
+import { addImage } from '../keys.ts'
 import { exportReactZip, importFile, importWebUrl } from '../importers.ts'
 import { runAI } from '../agent/runner.ts'
 import { modeloVigente, type ProvPublico } from '../modelos.ts'
@@ -46,12 +46,12 @@ export function TopBar({ left, right, toggle, prompt, togglePrompt }: BarProps) 
   }, [more])
   const tool = useStore((s) => s.tool)
   const name = useStore((s) => s.doc.name)
-  const z = useStore((s) => s.camera.z)
   const canUndo = useStore((s) => s.past.length > 0 && !s.aiBusy)
   const canRedo = useStore((s) => s.future.length > 0 && !s.aiBusy)
   const readOnly = useStore((s) => s.embed.readOnly)
   const viewerReady = useStore((s) => s.viewerReady)
-  const [menu, setMenu] = useState<null | 'zoom' | 'export' | 'image' | 'import' | 'share' | 'model'>(null)
+  const [menu, setMenu] = useState<null | 'export' | 'image' | 'import' | 'share' | 'model'>(null)
+  const imageBtn = useRef<HTMLButtonElement>(null)
 
   return (
     <header className="topbar">
@@ -62,7 +62,7 @@ export function TopBar({ left, right, toggle, prompt, togglePrompt }: BarProps) 
         </svg>
         <span>Trazo</span>
       </div>
-      {!VIEWER && <button className="tool panel-toggle" aria-label="Capas y recursos" title="Capas y recursos" aria-expanded={left} onClick={() => toggle('left')}><PanelLeft size={17} /></button>}
+      {!VIEWER && <button className="tool panel-toggle" data-side="left" aria-label="Capas y recursos" title="Capas y recursos" aria-expanded={left} onClick={() => toggle('left')}><PanelLeft size={17} /></button>}
       {!VIEWER && <div className="tools" role="group" aria-label="Herramientas">
         {TOOLS.map((t) => (
           <button key={t.id} className={`tool${tool === t.id ? ' on' : ''}`} title={`${t.label}  ${t.key}`} aria-label={t.label} aria-pressed={tool === t.id} onClick={() => setState({ tool: t.id })}>
@@ -71,12 +71,12 @@ export function TopBar({ left, right, toggle, prompt, togglePrompt }: BarProps) 
         ))}
         <button className="tool" title="Iconos  Mayús+I" aria-label="Iconos" onClick={() => setState({ palette: 'icons' })}><Shapes size={18} strokeWidth={1.75} /></button>
         <div className="pop-wrap">
-          <button className="tool" title="Imagen desde URL (o pega una imagen)" aria-label="Imagen" onClick={() => setMenu(menu === 'image' ? null : 'image')}>
+          <button ref={imageBtn} className="tool" title="Imagen desde URL (o pega una imagen)" aria-label="Imagen" aria-expanded={menu === 'image'} onClick={() => setMenu(menu === 'image' ? null : 'image')}>
             <ImagePlus size={18} strokeWidth={1.75} />
           </button>
           {menu === 'image' && (
             <Popover onClose={() => setMenu(null)}>
-              <ImageUrl onDone={(url) => { addImage(url); setMenu(null) }} />
+              <ImageUrl onDone={(url) => { addImage(url); setMenu(null) }} onCancel={() => { setMenu(null); imageBtn.current?.focus() }} />
             </Popover>
           )}
         </div>
@@ -101,7 +101,7 @@ export function TopBar({ left, right, toggle, prompt, togglePrompt }: BarProps) 
         {!VIEWER && <>
         <button className="tool" title="Deshacer  Ctrl+Z" aria-label="Deshacer" disabled={!canUndo} onClick={undo}><Undo2 size={18} strokeWidth={1.75} /></button>
         <button className="tool" title="Rehacer  Ctrl+Shift+Z" aria-label="Rehacer" disabled={!canRedo} onClick={redo}><Redo2 size={18} strokeWidth={1.75} /></button>
-        <button className="tool more" title="Archivo y zoom" aria-label="Archivo y zoom" aria-expanded={more} onClick={() => setMore(!more)}><Ellipsis size={18} /></button>
+        <button className="tool more" title="Archivo" aria-label="Archivo" aria-expanded={more} onClick={() => setMore(!more)}><Ellipsis size={18} /></button>
         <div className="file-actions" data-open={more}>
         <span className="sep" />
         {!EMBEDDED && <button className="tool" title="Abrir  Ctrl+O" aria-label="Abrir" onClick={openDoc}><FolderOpen size={18} strokeWidth={1.75} /></button>}
@@ -126,25 +126,11 @@ export function TopBar({ left, right, toggle, prompt, togglePrompt }: BarProps) 
             </Popover>
           )}
         </div>
-        <span className="sep" />
-        <div className="pop-wrap">
-          <button className="zoom" title="Zoom" onClick={() => setMenu(menu === 'zoom' ? null : 'zoom')}>{Math.round(z * 100)} %</button>
-          {menu === 'zoom' && (
-            <Popover onClose={() => setMenu(null)} right>
-              <button className="menu-item" onClick={() => { zoomBy(1.25); setMenu(null) }}>Acercar<kbd>Ctrl +</kbd></button>
-              <button className="menu-item" onClick={() => { zoomBy(0.8); setMenu(null) }}>Alejar<kbd>Ctrl −</kbd></button>
-              <button className="menu-item" onClick={() => { zoomToFit(); setMenu(null) }}>Ajustar todo<kbd>Mayús 1</kbd></button>
-              <button className="menu-item" onClick={() => { zoomToFit(getState().selection); setMenu(null) }}>Ajustar selección<kbd>Mayús 2</kbd></button>
-              <button className="menu-item" onClick={() => { zoomBy(1 / getState().camera.z); setMenu(null) }}>100 %<kbd>Mayús 0</kbd></button>
-            </Popover>
-          )}
-        </div>
         {EMBEDDED && <EmbedActions />}
         </div>
         </>}
-        {VIEWER && <ZoomOnly />}
       </div>
-      {!VIEWER && <button className="tool panel-toggle" aria-label="Diseño y chat" title="Diseño y chat" aria-expanded={right} onClick={() => toggle('right')}><PanelRight size={17} /></button>}
+      {!VIEWER && <button className="tool panel-toggle" data-side="right" aria-label="Diseño y chat" title="Diseño y chat" aria-expanded={right} onClick={() => toggle('right')}><PanelRight size={17} /></button>}
       {VIEWER && !EMBEDDED && viewerReady && (
         <button className="btn primary edit-copy" onClick={editCopy} title="Crear una copia editable en este navegador">
           <Copy size={15} aria-hidden />Editar una copia
@@ -215,7 +201,7 @@ function ModelBar({ open, onToggle, onClose }: { open: boolean; onToggle: () => 
   )
 }
 
-function Popover({ children, onClose, right }: { children: React.ReactNode; onClose: () => void; right?: boolean }) {
+export function Popover({ children, onClose, right }: { children: React.ReactNode; onClose: () => void; right?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const h = (e: PointerEvent) => !ref.current?.parentElement?.contains(e.target as Node) && onClose()
@@ -230,12 +216,13 @@ function Popover({ children, onClose, right }: { children: React.ReactNode; onCl
   return <div ref={ref} className={`popover${right ? ' right' : ''}`}>{children}</div>
 }
 
-function ImageUrl({ onDone }: { onDone: (url: string) => void }) {
+function ImageUrl({ onDone, onCancel }: { onDone: (url: string) => void; onCancel: () => void }) {
   const [v, setV] = useState('')
   const ok = /^https:\/\/\S+$/.test(v.trim())
   return (
     <form className="img-form" onSubmit={(e) => { e.preventDefault(); if (ok) onDone(v.trim()) }}>
-      <input autoFocus placeholder="https://…" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+      <input autoFocus placeholder="https://…" aria-label="URL de la imagen" value={v} onChange={(e) => setV(e.target.value)}
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); onCancel() } }} />
       <button className="btn primary" disabled={!ok}>Insertar</button>
     </form>
   )
@@ -263,11 +250,6 @@ function ShareBox() {
       {err && <span className="form-error">{err}</span>}
     </div>
   )
-}
-
-function ZoomOnly() {
-  const z = useStore((s) => s.camera.z)
-  return <button className="zoom" title="Ajustar todo  Mayús+1" onClick={() => zoomToFit()}>{Math.round(z * 100)} %</button>
 }
 
 function WebUrl({ onDone }: { onDone: () => void }) {

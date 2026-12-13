@@ -45,7 +45,7 @@ try {
     } else {
       assert.ok((await canvas.boundingBox()).width > box.width)
     }
-    if (width <= 720) await click('Archivo y zoom')
+    if (width <= 720) await click('Archivo')
     await click('Exportar')
     await p.getByText('Frame a PNG', { exact: false }).waitFor()
     await p.keyboard.press('Escape')
