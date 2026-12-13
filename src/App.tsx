@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Canvas } from './canvas/Canvas.tsx'
 import { Layers } from './panels/Layers.tsx'
 import { Props } from './panels/Props.tsx'
@@ -10,7 +10,40 @@ import { EMBEDDED, VIEWER, setState, useStore } from './store.ts'
 import { present, slides } from './share.ts'
 import { zoomToFit } from './keys.ts'
 
+const narrow = matchMedia('(max-width: 979px)')
+
 export function App() {
+  const [compact, setCompact] = useState(narrow.matches)
+  const [drawer, setDrawer] = useState<'left' | 'right' | null>(null)
+  const [hidden, setHidden] = useState({ left: false, right: false })
+  const [prompt, setPrompt] = useState(true)
+  const visible = (side: 'left' | 'right') => compact ? drawer === side : !hidden[side]
+  function toggle(side: 'left' | 'right') {
+    if (compact) setDrawer(drawer === side ? null : side)
+    else setHidden({ ...hidden, [side]: !hidden[side] })
+  }
+  useEffect(() => {
+    const resize = () => { setCompact(narrow.matches); setDrawer(null) }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) setDrawer(null)
+    }
+    narrow.addEventListener('change', resize)
+    window.addEventListener('keydown', escape)
+    return () => {
+      narrow.removeEventListener('change', resize)
+      window.removeEventListener('keydown', escape)
+    }
+  }, [])
+  const stage = useRef<HTMLDivElement>(null)
+  const previousWidth = useRef(0)
+  useLayoutEffect(() => {
+    const width = stage.current!.clientWidth
+    const delta = width - previousWidth.current
+    if (previousWidth.current && delta && !VIEWER) {
+      setState(s => ({ camera: { ...s.camera, x: s.camera.x + delta / 2 } }))
+    }
+    previousWidth.current = width
+  }, [compact, hidden])
   const tab = useStore((s) => s.rightTab)
   const readOnly = useStore((s) => s.embed.readOnly)
   const presenting = useStore((s) => s.presenting)
@@ -21,15 +54,18 @@ export function App() {
     return () => window.removeEventListener('trazo:fit', fit)
   }, [])
   return (
-    <div className={`app${presenting !== null ? ' presenting' : ''}${VIEWER ? ' viewer' : ''}`}>
+    <div data-left={visible('left')} data-right={visible('right')} className={`app${presenting !== null ? ' presenting' : ''}${VIEWER ? ' viewer' : ''}`}>
       {presenting !== null && <SlideBar i={presenting} />}
-      <TopBar />
+      <TopBar left={visible('left')} right={visible('right')} toggle={toggle}
+        prompt={prompt} togglePrompt={() => setPrompt(!prompt)} />
       <div className="main">
         <Layers />
-        <div className="stage">
+        {compact && drawer && !VIEWER && presenting === null &&
+          <button className="drawer-back" aria-label="Cerrar panel" onClick={() => setDrawer(null)} />}
+        <div ref={stage} className="stage">
           <Canvas />
           <AgentBar />
-          {!readOnly && <PromptBar />}
+          {!readOnly && <PromptBar expanded={prompt} expand={setPrompt} />}
           <Palette />
         </div>
         {!VIEWER && <aside className="panel right">

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Play, MousePointer2, Frame, Square, Circle, Type, ImagePlus, Hand, PenTool, Shapes, Undo2, Redo2, FolderOpen, Save, Download, X, FileInput, Share2, Presentation, Copy, Cpu, Eraser } from 'lucide-react'
+import { Ellipsis, PanelLeft, PanelRight, MessageSquarePlus, Play, MousePointer2, Frame, Square, Circle, Type, ImagePlus, Hand, PenTool, Shapes, Undo2, Redo2, FolderOpen, Save, Download, X, FileInput, Share2, Presentation, Copy, Cpu, Eraser } from 'lucide-react'
 import { EMBEDDED, VIEWER, commit, editCopy, getState, redo, setState, undo, useStore, type Tool } from '../store.ts'
 import { exportPdf, present, shareLink } from '../share.ts'
 import { embedClose, embedSave } from '../embed.ts'
@@ -19,7 +19,31 @@ const TOOLS: { id: Tool; icon: typeof Frame; label: string; key: string }[] = [
   { id: 'hand', icon: Hand, label: 'Mano', key: 'H' },
 ]
 
-export function TopBar() {
+type BarProps = {
+  left: boolean
+  right: boolean
+  toggle: (side: 'left' | 'right') => void
+  prompt: boolean
+  togglePrompt: () => void
+}
+
+export function TopBar({ left, right, toggle, prompt, togglePrompt }: BarProps) {
+  const [more, setMore] = useState(false)
+  useEffect(() => {
+    if (!more) return
+    const close = (e: PointerEvent) => {
+      if (!(e.target as Element).closest('.file-actions, .more')) setMore(false)
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMore(false)
+    }
+    window.addEventListener('pointerdown', close)
+    window.addEventListener('keydown', escape)
+    return () => {
+      window.removeEventListener('pointerdown', close)
+      window.removeEventListener('keydown', escape)
+    }
+  }, [more])
   const tool = useStore((s) => s.tool)
   const name = useStore((s) => s.doc.name)
   const z = useStore((s) => s.camera.z)
@@ -38,9 +62,10 @@ export function TopBar() {
         </svg>
         <span>Trazo</span>
       </div>
-      {!VIEWER && <div className="tools">
+      {!VIEWER && <button className="tool panel-toggle" aria-label="Capas y recursos" title="Capas y recursos" aria-expanded={left} onClick={() => toggle('left')}><PanelLeft size={17} /></button>}
+      {!VIEWER && <div className="tools" role="group" aria-label="Herramientas">
         {TOOLS.map((t) => (
-          <button key={t.id} className={`tool${tool === t.id ? ' on' : ''}`} title={`${t.label}  ${t.key}`} aria-label={t.label} onClick={() => setState({ tool: t.id })}>
+          <button key={t.id} className={`tool${tool === t.id ? ' on' : ''}`} title={`${t.label}  ${t.key}`} aria-label={t.label} aria-pressed={tool === t.id} onClick={() => setState({ tool: t.id })}>
             <t.icon size={18} strokeWidth={1.75} />
           </button>
         ))}
@@ -55,6 +80,7 @@ export function TopBar() {
             </Popover>
           )}
         </div>
+        {!readOnly && <button className="tool prompt-toggle" aria-label="Petición a IA" title="Petición a IA  /" aria-expanded={prompt} onClick={togglePrompt}><MessageSquarePlus size={18} /></button>}
       </div>}
 
       {VIEWER || EMBEDDED ? <EmbedTitle /> : <input className="doc-name" value={name} spellCheck={false} aria-label="Nombre del documento"
@@ -75,6 +101,8 @@ export function TopBar() {
         {!VIEWER && <>
         <button className="tool" title="Deshacer  Ctrl+Z" aria-label="Deshacer" disabled={!canUndo} onClick={undo}><Undo2 size={18} strokeWidth={1.75} /></button>
         <button className="tool" title="Rehacer  Ctrl+Shift+Z" aria-label="Rehacer" disabled={!canRedo} onClick={redo}><Redo2 size={18} strokeWidth={1.75} /></button>
+        <button className="tool more" title="Archivo y zoom" aria-label="Archivo y zoom" aria-expanded={more} onClick={() => setMore(!more)}><Ellipsis size={18} /></button>
+        <div className="file-actions" data-open={more}>
         <span className="sep" />
         {!EMBEDDED && <button className="tool" title="Abrir  Ctrl+O" aria-label="Abrir" onClick={openDoc}><FolderOpen size={18} strokeWidth={1.75} /></button>}
         {!EMBEDDED && <button className="tool" title="Guardar  Ctrl+S" aria-label="Guardar" onClick={saveDoc}><Save size={18} strokeWidth={1.75} /></button>}
@@ -112,9 +140,11 @@ export function TopBar() {
           )}
         </div>
         {EMBEDDED && <EmbedActions />}
+        </div>
         </>}
         {VIEWER && <ZoomOnly />}
       </div>
+      {!VIEWER && <button className="tool panel-toggle" aria-label="Diseño y chat" title="Diseño y chat" aria-expanded={right} onClick={() => toggle('right')}><PanelRight size={17} /></button>}
       {VIEWER && !EMBEDDED && viewerReady && (
         <button className="btn primary edit-copy" onClick={editCopy} title="Crear una copia editable en este navegador">
           <Copy size={15} aria-hidden />Editar una copia

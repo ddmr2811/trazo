@@ -23,9 +23,14 @@ export function zoomToFit(ids?: string[]) {
   if (!list.length) return setState({ camera: { x: 80, y: 80, z: 1 } })
   const b = unionBounds(s.doc, list)
   const { w, h } = canvasSize()
-  const pad = 80
-  const z = Math.min(4, Math.max(0.02, Math.min((w - pad * 2) / Math.max(b.w, 1), (h - pad * 2 - 80) / Math.max(b.h, 1))))
-  setState({ camera: { z, x: w / 2 - (b.x + b.w / 2) * z, y: (h - 80) / 2 - (b.y + b.h / 2) * z } })
+  // El encuadre termina donde empieza el primer control flotante inferior.
+  const bar = document.querySelector('.prompt-bar:not([hidden])') ?? document.querySelector('.tools')
+  const available = bar?.getClientRects().length
+    ? bar.getBoundingClientRect().top - document.querySelector('.canvas')!.getBoundingClientRect().top
+    : h - 80
+  const pad = Math.min(64, w * 0.08, available * 0.12)
+  const z = Math.min(4, Math.max(0.02, Math.min((w - pad * 2) / Math.max(b.w, 1), (available - pad * 2) / Math.max(b.h, 1))))
+  setState({ camera: { z, x: w / 2 - (b.x + b.w / 2) * z, y: available / 2 - (b.y + b.h / 2) * z } })
 }
 
 export function zoomBy(f: number) {
