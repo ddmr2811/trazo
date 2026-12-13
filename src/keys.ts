@@ -17,22 +17,27 @@ function canvasSize() {
   return { w: el.width, h: el.height }
 }
 
+/** Mismo centro para encuadrar y para identificar el frame bajo la vista útil. */
+function viewArea(canvas: DOMRect) {
+  const bar = document.querySelector('.prompt-bar:not([hidden])') ?? document.querySelector('.tools')
+  const nav = document.querySelector('.view-nav')?.getBoundingClientRect()
+  const available = bar?.getClientRects().length ? bar.getBoundingClientRect().top - canvas.top : canvas.height - 80
+  const pad = Math.max(0, Math.min(64, canvas.width * 0.08, available * 0.12))
+  const top = Math.max(pad, nav?.height ? nav.bottom - canvas.top + 6 : 0)
+  return { pad, height: available - pad - top, center: (available - pad + top) / 2 }
+}
+
 /** Cámara que encuadra unas capas (o toda la página) en el hueco libre del lienzo. */
 export function fitCamera(ids?: string[]) {
   const s = getState()
   const list = ids?.length ? ids : s.doc.root
-  const size = canvasSize()
+  const canvas = document.querySelector('.canvas')!.getBoundingClientRect()
+  const size = { w: canvas.width, h: canvas.height }
   if (!list.length) return { camera: { x: 80, y: 80, z: 1 }, size }
   const b = unionBounds(s.doc, list)
-  const { w, h } = size
-  // El encuadre termina donde empieza el primer control flotante inferior.
-  const bar = document.querySelector('.prompt-bar:not([hidden])') ?? document.querySelector('.tools')
-  const available = bar?.getClientRects().length
-    ? bar.getBoundingClientRect().top - document.querySelector('.canvas')!.getBoundingClientRect().top
-    : h - 80
-  const pad = Math.min(64, w * 0.08, available * 0.12)
-  const z = Math.min(4, Math.max(0.02, Math.min((w - pad * 2) / Math.max(b.w, 1), (available - pad * 2) / Math.max(b.h, 1))))
-  return { camera: { z, x: w / 2 - (b.x + b.w / 2) * z, y: available / 2 - (b.y + b.h / 2) * z }, size }
+  const { pad, height, center } = viewArea(canvas)
+  const z = Math.min(4, Math.max(0.02, Math.min((size.w - pad * 2) / Math.max(b.w, 1), height / Math.max(b.h, 1))))
+  return { camera: { z, x: size.w / 2 - (b.x + b.w / 2) * z, y: center - (b.y + b.h / 2) * z }, size }
 }
 
 /** Encuadra unas capas o toda la página; `animate` hace un viaje corto en vez de un salto. */
@@ -51,7 +56,7 @@ export function currentFrame(list = slides()) {
   if (!el || !list.length) return -1
   const c = s.camera
   const x = (el.width / 2 - c.x) / c.z
-  const y = (el.height / 2 - c.y) / c.z
+  const y = (viewArea(el).center - c.y) / c.z
   let best = -1
   let score = Infinity
   list.forEach((id, i) => {

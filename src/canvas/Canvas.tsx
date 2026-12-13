@@ -84,6 +84,12 @@ export function Canvas() {
   const touches = useRef(new Map<number, Touch>())
   const pinch = useRef<{ d0: number; z0: number; wx: number; wy: number } | null>(null)
   const before = useRef<Before | null>(null)
+  // Una edición externa (IA, deshacer, abrir otro documento) invalida la copia del gesto.
+  const lastChange = useRef<Pick<State, 'doc' | 'past' | 'future'> | null>(null)
+  const isCurrent = () => {
+    const s = getState(), last = lastChange.current
+    return last && last.doc === s.doc && last.past === s.past && last.future === s.future
+  }
 
   /** Cancela el gesto en curso y deja el documento, la selección y el historial como estaban al empezar. */
   const cancelGesture = () => {
@@ -91,8 +97,18 @@ export function Canvas() {
     setPanning(false)
     const b = before.current
     before.current = null
-    if (b) restore(b)
+    if (b && isCurrent()) restore(b)
+    lastChange.current = null
     setState({ guides: [], marquee: null })
+  }
+
+  const track = (handle: (e: RPE) => void) => (e: RPE) => {
+    if (before.current && !isCurrent()) cancelGesture()
+    handle(e)
+    if (before.current) {
+      const { doc, past, future } = getState()
+      lastChange.current = { doc, past, future }
+    } else lastChange.current = null
   }
 
   const startPinch = () => {
@@ -475,9 +491,9 @@ export function Canvas() {
         backgroundPosition: `${camera.x}px ${camera.y}px`,
         backgroundImage: camera.z > 0.25 ? undefined : 'none',
       }}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
+      onPointerDown={track(onPointerDown)}
+      onPointerMove={track(onPointerMove)}
+      onPointerUp={track(onPointerUp)}
       onPointerCancel={onPointerCancel}
       onPointerLeave={() => !gesture.current && setState({ hover: null })}
       onDoubleClick={onDoubleClick}

@@ -136,6 +136,16 @@ try {
     const cancelled = await state(p)
     assert.ok(cancelled.doc === before.doc, 'touchcancel deshace el arrastre')
     assert.equal(cancelled.past, before.past, 'touchcancel no deja historial')
+    // Un paso de IA puede llegar entre dedos. El pellizco no debe revertirlo.
+    await p.evaluate(() => window.__trazo.setState({ aiBusy: true }))
+    await touch('touchStart', [{ ...a, id: 4 }])
+    await p.evaluate(async () => {
+      const { doc } = await window.__trazo.getState()
+      await window.__trazo.setState({ doc: { ...doc, name: 'Paso en curso' } })
+    })
+    await touch('touchStart', [{ ...a, id: 4 }, { ...b, id: 5 }])
+    await touch('touchEnd', [])
+    assert.equal(JSON.parse((await state(p)).doc).name, 'Paso en curso', 'Conservar el paso recibido entre dedos')
     await p.context().close()
     console.log('Pellizco centrado y cancelación táctil OK')
   }
@@ -190,6 +200,20 @@ try {
       const b = await f.boundingBox()
       assert.ok(b.x >= c.x && b.x + b.width <= c.x + c.width, 'Ajustar todo enseña todos los frames')
     }
+    // Dos filas: el centro de la pantalla completa queda sobre el segundo frame,
+    // aunque la vista útil por encima de la petición esté centrada en el primero.
+    const rows = { ...tres, root: tres.root.slice(0, 2) }
+    const stacked = updateNode(updateNode(rows, rows.root[0], { h: 400 }), rows.root[1], { x: 0, y: 464, h: 400 })
+    await p.setViewportSize({ width: 390, height: 844 })
+    await p.evaluate((d) => localStorage.setItem('trazo.doc', d), JSON.stringify(stacked))
+    await p.reload()
+    await p.locator('.view-count').waitFor()
+    await p.keyboard.press('Control+f')
+    await p.locator('.palette input').fill('Pulso')
+    await p.keyboard.press('Enter')
+    await p.waitForFunction(() => document.querySelector('.view-count')?.textContent === '1/2')
+    await btn(p, 'Frame siguiente').click()
+    await p.waitForFunction(() => document.querySelector('.view-count')?.textContent === '2/2')
     // Con un solo frame no hay anterior ni siguiente.
     await p.evaluate((d) => localStorage.setItem('trazo.doc', d), JSON.stringify(base))
     await p.reload()
