@@ -28,7 +28,7 @@ export function SpeedControl() {
 }
 
 /** Barra de la IA, abajo en el centro del lienzo. */
-export function PromptBar() {
+export function PromptBar({ expanded, expand }: { expanded: boolean; expand: (open: boolean) => void }) {
   const busy = useStore((s) => s.aiBusy)
   const replaying = useStore((s) => !!s.replaying)
   const nsel = useStore((s) => s.selection.length)
@@ -43,7 +43,8 @@ export function PromptBar() {
       if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return
       if (e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) {
         e.preventDefault()
-        ref.current?.focus()
+        expand(true)
+        requestAnimationFrame(() => ref.current?.focus())
       }
     }
     window.addEventListener('keydown', k)
@@ -54,7 +55,7 @@ export function PromptBar() {
     const el = ref.current!
     el.style.height = 'auto'
     el.style.height = Math.min(160, el.scrollHeight) + 'px'
-  }, [text])
+  }, [text, expanded])
 
   const send = () => {
     if (busy || !text.trim()) return
@@ -63,7 +64,7 @@ export function PromptBar() {
   }
 
   return (
-    <div className="prompt-bar" onPointerDown={(e) => e.stopPropagation()}>
+    <div hidden={!expanded} className="prompt-bar" onPointerDown={(e) => e.stopPropagation()}>
       {!readOnly && <FolderChips />}
       <textarea
         ref={ref}

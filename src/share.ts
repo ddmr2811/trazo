@@ -3,6 +3,7 @@ import { toJpeg } from 'html-to-image'
 import { getState, restore, setState, VIEWER } from './store.ts'
 import { normalizeDoc, pagesOf, type Doc } from './doc.ts'
 import { zoomToFit } from './keys.ts'
+import { fittedTo, stopFly } from './canvas/Canvas.tsx'
 import { download, safeName } from './io.ts'
 
 /** Sube una copia del documento y devuelve el enlace de solo lectura (con todas sus páginas). */
@@ -37,6 +38,7 @@ export function slides(doc: Doc = getState().doc): string[] {
 }
 
 export function present(i: number | null) {
+  stopFly()
   const list = slides()
   if (i === null || !list.length) {
     setState({ presenting: null, selection: [] })
@@ -57,6 +59,7 @@ function fitSlide(id: string) {
   if (!n) return
   const pad = 32
   const z = Math.min((el.width - pad * 2) / n.w, (el.height - pad * 2) / n.h)
+  fittedTo(el.width, el.height)
   setState({ camera: { z, x: el.width / 2 - (n.x + n.w / 2) * z, y: el.height / 2 - (n.y + n.h / 2) * z } })
 }
 

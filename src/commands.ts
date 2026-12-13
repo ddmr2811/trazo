@@ -6,7 +6,7 @@ import { importSvg } from './vector.ts'
 import { detach, makeInstance, switchVariant, variantOptions } from './components.ts'
 import { exportHtml, exportPng, openDoc, saveDoc } from './io.ts'
 import { embedSave } from './embed.ts'
-import { deleteSelection, duplicateSelection, viewCenter, zoomBy, zoomToFit } from './keys.ts'
+import { deleteSelection, duplicateSelection, goFrame, viewCenter, zoomBy, zoomToFit } from './keys.ts'
 import { exportPdf, present, shareLink } from './share.ts'
 import { exportReactZip, importFile } from './importers.ts'
 
@@ -88,7 +88,9 @@ export function commands(): Command[] {
       { label: 'Guardar', keys: 'Ctrl+S', run: saveDoc },
       { label: 'Abrir', keys: 'Ctrl+O', run: openDoc },
     ]),
-    { label: 'Pedir a Claude', keys: '/', run: () => (document.querySelector('.prompt-bar textarea') as HTMLElement | null)?.focus() },
+    { label: 'Frame siguiente', keys: 'N', run: () => goFrame(1) },
+    { label: 'Frame anterior', keys: 'Mayús+N', run: () => goFrame(-1) },
+    { label: 'Pedir a Claude', keys: '/', run: () => window.dispatchEvent(new Event('trazo:prompt')) },
   ]
 }
 

@@ -2,22 +2,65 @@ import { useEffect, useRef, useState, type PointerEvent as RPE } from 'react'
 import { NodeView } from './NodeView.tsx'
 import { Overlay } from './Overlay.tsx'
 import { snapEdge, snapMove, snapTargets, guidesFor } from './snap.ts'
-import { commit, getState, live, select, setState, useStore, type Rect } from '../store.ts'
+import { commit, getState, live, restore, select, setState, useStore, type Rect, type State } from '../store.ts'
 import { absBounds, absPos, defaults, frameAt, insertNode, isAncestor, newId, reparent, updateNode, type Doc, type NodeType } from '../doc.ts'
 import { scaleNode } from '../edit.ts'
 import { finishPen, setWorldSubs, worldSubs } from '../vector.ts'
 import type { Sub } from '../../shared/path.ts'
 import { shownBounds } from '../overrides.ts'
+import { openSelectionMenu } from '../panels/SelectionMenu.tsx'
 
 const MIN_Z = 0.02
 const MAX_Z = 64
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 
 export function zoomAt(px: number, py: number, z2: number) {
+  stopFly()
   const { camera: c } = getState()
   const z = clamp(z2, MIN_Z, MAX_Z)
   setState({ camera: { z, x: px - ((px - c.x) * z) / c.z, y: py - ((py - c.y) * z) / c.z } })
 }
+
+type Camera = State['camera']
+// Tamaño del lienzo para el que vale la cámara: al cambiar (paneles, ventana) se conserva el centro.
+let fitted: { w: number; h: number } | null = null
+/** Quien encuadra a mano (ajustar, diapositivas) avisa del tamaño que ha usado. */
+export function fittedTo(w: number, h: number) {
+  fitted = { w, h }
+}
+
+let fly = 0
+export function stopFly() {
+  cancelAnimationFrame(fly)
+  fly = 0
+}
+/** Lleva la cámara a otro encuadre con un viaje corto (sin animación si se pide menos movimiento). */
+export function flyTo(to: Camera, size: { w: number; h: number }) {
+  stopFly()
+  fittedTo(size.w, size.h)
+  const from = getState().camera
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return setState({ camera: to })
+  const cx = (c: Camera) => (size.w / 2 - c.x) / c.z
+  const cy = (c: Camera) => (size.h / 2 - c.y) / c.z
+  const a = { x: cx(from), y: cy(from) }
+  const b = { x: cx(to), y: cy(to) }
+  const t0 = performance.now()
+  const step = (now: number) => {
+    const t = Math.min(1, (now - t0) / 260)
+    const k = 1 - Math.pow(1 - t, 3)
+    const z = from.z * Math.pow(to.z / from.z, k)
+    const x = a.x + (b.x - a.x) * k
+    const y = a.y + (b.y - a.y) * k
+    // El panel puede plegarse durante la animación. Mantén el destino en el centro actual.
+    const { w, h } = fitted ?? size
+    setState({ camera: { z, x: w / 2 - x * z, y: h / 2 - y * z } })
+    fly = t < 1 ? requestAnimationFrame(step) : 0
+  }
+  fly = requestAnimationFrame(step)
+}
+
+type Touch = { x: number; y: number }
+type Before = Pick<State, 'doc' | 'past' | 'future' | 'selection' | 'pen' | 'editingPath' | 'editingText' | 'tool'>
 
 export type Handle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
 
@@ -39,6 +82,44 @@ export function Canvas() {
   const gesture = useRef<Gesture | null>(null)
   const [space, setSpace] = useState(false)
   const [panning, setPanning] = useState(false)
+  // Dedos sobre el lienzo, pellizco en curso y estado de antes del gesto (para deshacerlo sin historial).
+  const touches = useRef(new Map<number, Touch>())
+  const pinch = useRef<{ d0: number; z0: number; wx: number; wy: number } | null>(null)
+  const before = useRef<Before | null>(null)
+  // Una edición externa (IA, deshacer, abrir otro documento) invalida la copia del gesto.
+  const lastChange = useRef<Pick<State, 'doc' | 'past' | 'future'> | null>(null)
+  const isCurrent = () => {
+    const s = getState(), last = lastChange.current
+    return last && last.doc === s.doc && last.past === s.past && last.future === s.future
+  }
+
+  /** Cancela el gesto en curso y deja el documento, la selección y el historial como estaban al empezar. */
+  const cancelGesture = () => {
+    gesture.current = null
+    setPanning(false)
+    const b = before.current
+    before.current = null
+    if (b && isCurrent()) restore(b)
+    lastChange.current = null
+    setState({ guides: [], marquee: null })
+  }
+
+  const track = (handle: (e: RPE) => void) => (e: RPE) => {
+    if (before.current && !isCurrent()) cancelGesture()
+    handle(e)
+    if (before.current) {
+      const { doc, past, future } = getState()
+      lastChange.current = { doc, past, future }
+    } else lastChange.current = null
+  }
+
+  const startPinch = () => {
+    const [a, b] = [...touches.current.values()]
+    const r = ref.current!.getBoundingClientRect()
+    const c = getState().camera
+    const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top
+    pinch.current = { d0: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), z0: c.z, wx: (mx - c.x) / c.z, wy: (my - c.y) / c.z }
+  }
 
   const toWorld = (cx: number, cy: number) => {
     const r = ref.current!.getBoundingClientRect()
@@ -50,6 +131,7 @@ export function Canvas() {
     const el = ref.current!
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
+      stopFly()
       const r = el.getBoundingClientRect()
       const { camera: c } = getState()
       const k = e.deltaMode === 1 ? 16 : 1
@@ -63,6 +145,25 @@ export function Canvas() {
       }
     }
     el.addEventListener('wheel', onWheel, { passive: false })
+    const ro = new ResizeObserver(([entry]) => {
+      const { width: w, height: h } = entry.contentRect
+      if (!w || !h) return
+      if (fitted && getState().presenting === null && (Math.abs(w - fitted.w) > 0.5 || Math.abs(h - fitted.h) > 0.5)) {
+        const dx = (w - fitted.w) / 2, dy = (h - fitted.h) / 2
+        setState((s) => ({ camera: { ...s.camera, x: s.camera.x + dx, y: s.camera.y + dy } }))
+      }
+      fitted = { w, h }
+    })
+    ro.observe(el)
+    // Escape durante un gesto lo deshace entero (antes de que el atajo general cambie la selección).
+    const panic = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || (!gesture.current && !pinch.current)) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      pinch.current = null
+      cancelGesture()
+    }
+    window.addEventListener('keydown', panic, true)
     const down = (e: KeyboardEvent) => {
       if (e.code === 'Space' && !isTyping(e)) {
         e.preventDefault()
@@ -74,6 +175,8 @@ export function Canvas() {
     window.addEventListener('keyup', up)
     return () => {
       el.removeEventListener('wheel', onWheel)
+      ro.disconnect()
+      window.removeEventListener('keydown', panic, true)
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
     }
@@ -81,10 +184,23 @@ export function Canvas() {
 
   const onPointerDown = (e: RPE) => {
     if (e.button === 2) return
+    stopFly()
+    if (e.pointerType === 'touch') {
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      ref.current!.setPointerCapture(e.pointerId)
+      // Segundo dedo: lo que empezó el primero se deshace y pasa a ser zoom y desplazamiento de la vista.
+      if (touches.current.size === 2) {
+        cancelGesture()
+        startPinch()
+        return
+      }
+      if (pinch.current || touches.current.size > 2) return
+    }
     const s = getState()
     if (s.editingText) return
     const w = toWorld(e.clientX, e.clientY)
     ref.current!.setPointerCapture(e.pointerId)
+    before.current = { doc: s.doc, past: s.past, future: s.future, selection: s.selection, pen: s.pen, editingPath: s.editingPath, editingText: s.editingText, tool: s.tool }
 
     if (e.button === 1 || space || s.tool === 'hand') {
       gesture.current = { kind: 'pan', lx: e.clientX, ly: e.clientY }
@@ -161,6 +277,19 @@ export function Canvas() {
   }
 
   const onPointerMove = (e: RPE) => {
+    if (e.pointerType === 'touch' && touches.current.has(e.pointerId)) {
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      const p = pinch.current
+      if (p) {
+        if (touches.current.size < 2) return
+        const [a, b] = [...touches.current.values()]
+        const r = ref.current!.getBoundingClientRect()
+        const z = clamp(p.z0 * Math.hypot(a.x - b.x, a.y - b.y) / p.d0, MIN_Z, MAX_Z)
+        const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top
+        setState({ camera: { z, x: mx - p.wx * z, y: my - p.wy * z } })
+        return
+      }
+    }
     const g = gesture.current
     const s = getState()
     if (!g && s.pen) {
@@ -276,7 +405,23 @@ export function Canvas() {
     }
   }
 
+  /** Un dedo que se levanta tras un pellizco no hace nada hasta que se levantan todos. */
+  const endTouch = (e: RPE) => {
+    if (e.pointerType !== 'touch') return false
+    touches.current.delete(e.pointerId)
+    if (!pinch.current) return false
+    if (!touches.current.size) pinch.current = null
+    return true
+  }
+
+  const onPointerCancel = (e: RPE) => {
+    if (endTouch(e)) return
+    cancelGesture()
+  }
+
   const onPointerUp = (e: RPE) => {
+    if (endTouch(e)) return
+    before.current = null
     const g = gesture.current
     gesture.current = null
     setPanning(false)
@@ -325,6 +470,17 @@ export function Canvas() {
     if (hit && s.doc.nodes[hit]?.type === 'path' && !s.aiBusy && !s.embed.readOnly) setState({ editingPath: hit, selection: [hit] })
   }
 
+  // Clic derecho sobre una capa: se selecciona (si no lo estaba) y salen sus acciones.
+  const onContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault()
+    if (gesture.current || pinch.current) return
+    const s = getState()
+    const under = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null
+    const hit = under?.closest('[data-node]')?.getAttribute('data-node')
+    if (hit && s.doc.nodes[hit] && !s.selection.includes(hit)) select([hit])
+    if (getState().selection.length) openSelectionMenu(e.clientX, e.clientY)
+  }
+
   const dot = 24 * camera.z
   const cursor = panning ? 'grabbing' : space || tool === 'hand' ? 'grab' : tool === 'select' || tool === 'scale' ? 'default' : tool === 'text' ? 'text' : 'crosshair'
   return (
@@ -337,12 +493,13 @@ export function Canvas() {
         backgroundPosition: `${camera.x}px ${camera.y}px`,
         backgroundImage: camera.z > 0.25 ? undefined : 'none',
       }}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
+      onPointerDown={track(onPointerDown)}
+      onPointerMove={track(onPointerMove)}
+      onPointerUp={track(onPointerUp)}
+      onPointerCancel={onPointerCancel}
       onPointerLeave={() => !gesture.current && setState({ hover: null })}
       onDoubleClick={onDoubleClick}
-      onContextMenu={(e) => e.preventDefault()}
+      onContextMenu={onContextMenu}
     >
       <div className="world" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})` }}>
         {root.map((id) => <NodeView key={id} id={id} />)}
