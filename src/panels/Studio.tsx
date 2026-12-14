@@ -45,7 +45,7 @@ export function useStudio() {
       const s = getState()
       if (!available(s) || e.defaultPrevented || e.isComposing || isTyping(e) || s.palette || s.editingText) return
       const shortcut = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === '\\'
-      const exit = solo && e.key === 'Escape' && !s.pen && !s.editingPath && !document.querySelector('.view-nav .popover')
+      const exit = solo && e.key === 'Escape' && !s.pen && !s.editingPath && !document.querySelector('.view-nav .popover, .sel-menu')
       if (!shortcut && !exit) return
       e.preventDefault()
       e.stopImmediatePropagation()

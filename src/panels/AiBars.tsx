@@ -65,7 +65,7 @@ export function useAiDraft() {
 }
 
 /** Barra de la IA, abajo en el centro del lienzo. */
-export function PromptBar({ expanded, expand }: { expanded: boolean; expand: (open: boolean) => void }) {
+export function PromptBar({ expanded }: { expanded: boolean }) {
   const busy = useStore((s) => s.aiBusy)
   const replaying = useStore((s) => !!s.replaying)
   const nsel = useStore((s) => s.selection.length)
@@ -76,11 +76,10 @@ export function PromptBar({ expanded, expand }: { expanded: boolean; expand: (op
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return
-      if (e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) {
+      if (e.defaultPrevented || e.isComposing || t.matches('input, textarea, select') || t.isContentEditable) return
+      if (e.key === '/' || ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k')) {
         e.preventDefault()
-        expand(true)
-        requestAnimationFrame(() => ref.current?.focus())
+        window.dispatchEvent(new Event('trazo:prompt'))
       }
     }
     window.addEventListener('keydown', k)

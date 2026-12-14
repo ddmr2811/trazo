@@ -91,7 +91,7 @@ export function App() {
         <div className="stage">
           <Canvas />
           <AgentBar />
-          {!readOnly && <PromptBar expanded={prompt} expand={setPrompt} />}
+          {!readOnly && <PromptBar expanded={prompt} />}
           <ViewNav />
           {controls}
           <Palette />
