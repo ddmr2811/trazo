@@ -146,6 +146,30 @@ try {
     console.log('Espacio tras clic y activación desde teclado OK')
   }
 
+  // Un botón deshabilitado recibe pointerdown pero no el foco. Al volver con Tab manda el teclado.
+  {
+    const p = await open()
+    const redo = btn(p, 'Rehacer')
+    assert.ok(await redo.isDisabled())
+    const box = await redo.boundingBox()
+    await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await p.keyboard.press('Control+a')
+    await p.keyboard.press('ArrowRight')
+    await p.keyboard.press('ArrowRight')
+    const moved = await node(p, 'portada')
+    await p.keyboard.press('Control+z')
+    assert.equal((await node(p, 'portada')).x, moved.x - 1)
+    assert.ok(await redo.isEnabled())
+    await btn(p, 'Deshacer').focus()
+    await p.keyboard.press('Tab')
+    assert.ok(await redo.evaluate(el => el === document.activeElement))
+    await p.keyboard.press('Space')
+    assert.deepEqual(await node(p, 'portada'), moved)
+    assert.ok(await redo.isDisabled())
+    await p.context().close()
+    console.log('Rehacer con Tab y Espacio tras un clic deshabilitado OK')
+  }
+
   // Tras pulsar con ratón, un toque de Espacio prepara la mano sin repetir el último clic.
   {
     const p = await open()
@@ -180,7 +204,7 @@ try {
       await p.keyboard.press('Control+z')
       assert.equal((await node(p, 'onda')).name, 'Onda')
     }
-    for (const [name, shortcut] of [['Mover', 'V'], ['Mano', 'H'], ['Iconos', 'Shift+I'], ['Petición a IA', '/'], ['Deshacer', 'Control+Z']]) {
+    for (const [name, shortcut] of [['Mover', 'V'], ['Mano', 'H'], ['Iconos', 'Shift+I'], ['Petición a IA', '/'], ['Deshacer', 'Control+Z Meta+Z'], ['Rehacer', 'Control+Shift+Z Meta+Shift+Z']]) {
       assert.equal(await btn(p, name).getAttribute('aria-keyshortcuts'), shortcut)
     }
     await p.context().close()

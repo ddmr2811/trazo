@@ -70,7 +70,7 @@ export function TopBar({ left, right, toggle, prompt, togglePrompt }: BarProps) 
   const imageBtn = useRef<HTMLButtonElement>(null)
   const pick = (m: NonNullable<typeof menu>) => setMenu(menu === m ? null : m)
   const view = <>
-    <button className="tool" data-tip="Presentar" data-kbd="Ctrl+Alt+Intro" aria-keyshortcuts="Control+Alt+Enter" data-close aria-label="Presentar" onClick={() => present(0)}><Presentation size={17} strokeWidth={1.75} /><span className="tool-label">Presentar</span></button>
+    <button className="tool" data-tip="Presentar" data-kbd="Ctrl+Alt+Intro" aria-keyshortcuts="Control+Alt+Enter Meta+Alt+Enter" data-close aria-label="Presentar" onClick={() => present(0)}><Presentation size={17} strokeWidth={1.75} /><span className="tool-label">Presentar</span></button>
     <button className="tool" data-tip="Ver en movimiento" data-close aria-label="Ver en movimiento" onClick={() => previewWeb()}><Play size={17} strokeWidth={1.75} /><span className="tool-label">Ver en movimiento</span></button>
   </>
 
@@ -115,8 +115,8 @@ export function TopBar({ left, right, toggle, prompt, togglePrompt }: BarProps) 
       {VIEWER || EMBEDDED ? <EmbedTitle /> : !more && <DocName />}
       {!VIEWER && (
         <div className="history" role="group" aria-label="Historial">
-          <button className="tool" data-tip="Deshacer" data-kbd="Ctrl+Z" aria-keyshortcuts="Control+Z" aria-label="Deshacer" disabled={!canUndo} onClick={undo}><Undo2 size={17} strokeWidth={1.75} /></button>
-          <button className="tool" data-tip="Rehacer" data-kbd="Ctrl+Mayús+Z" aria-keyshortcuts="Control+Shift+Z" aria-label="Rehacer" disabled={!canRedo} onClick={redo}><Redo2 size={17} strokeWidth={1.75} /></button>
+          <button className="tool" data-tip="Deshacer" data-kbd="Ctrl+Z" aria-keyshortcuts="Control+Z Meta+Z" aria-label="Deshacer" disabled={!canUndo} onClick={undo}><Undo2 size={17} strokeWidth={1.75} /></button>
+          <button className="tool" data-tip="Rehacer" data-kbd="Ctrl+Mayús+Z" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z" aria-label="Rehacer" disabled={!canRedo} onClick={redo}><Redo2 size={17} strokeWidth={1.75} /></button>
         </div>
       )}
 
@@ -132,12 +132,12 @@ export function TopBar({ left, right, toggle, prompt, togglePrompt }: BarProps) 
           </div>}
           <div className="bar-group" role="group" aria-label="Ver">{view}</div>
           <div className="bar-group" role="group" aria-label="Archivo">
-            {!EMBEDDED && <button className="tool" data-tip="Abrir" data-kbd="Ctrl+O" aria-keyshortcuts="Control+O" data-close aria-label="Abrir" onClick={openDoc}><FolderOpen size={17} strokeWidth={1.75} /><span className="tool-label">Abrir</span></button>}
+            {!EMBEDDED && <button className="tool" data-tip="Abrir" data-kbd="Ctrl+O" aria-keyshortcuts="Control+O Meta+O" data-close aria-label="Abrir" onClick={openDoc}><FolderOpen size={17} strokeWidth={1.75} /><span className="tool-label">Abrir</span></button>}
             {!EMBEDDED && <div className="pop-wrap">
               <button className="tool" data-tip="Copias locales" aria-label="Copias locales" aria-expanded={menu === 'copies'} onClick={() => pick('copies')}><Files size={17} strokeWidth={1.75} /><span className="tool-label">Copias locales</span></button>
               {menu === 'copies' && <Popover onClose={() => setMenu(null)} right><Copies /></Popover>}
             </div>}
-            {!EMBEDDED && <button className="tool" data-tip="Guardar archivo" data-kbd="Ctrl+S" aria-keyshortcuts="Control+S" data-close aria-label="Guardar" onClick={saveDoc}><Save size={17} strokeWidth={1.75} /><span className="tool-label">Guardar</span></button>}
+            {!EMBEDDED && <button className="tool" data-tip="Guardar archivo" data-kbd="Ctrl+S" aria-keyshortcuts="Control+S Meta+S" data-close aria-label="Guardar" onClick={saveDoc}><Save size={17} strokeWidth={1.75} /><span className="tool-label">Guardar</span></button>}
             <div className="pop-wrap">
               <button className="tool" data-tip="Importar web o archivo" aria-label="Importar" aria-expanded={menu === 'import'} onClick={() => pick('import')}><FileInput size={17} strokeWidth={1.75} /><span className="tool-label">Importar</span></button>
               {menu === 'import' && (
@@ -471,7 +471,7 @@ function EmbedActions() {
     <>
       <span className="sep" />
       {!e.readOnly && (
-        <button className="btn primary embed-save" disabled={!e.dirty || busy || e.status === 'saving'} onClick={embedSave} data-tip="Guardar" data-kbd="Ctrl+S" aria-keyshortcuts="Control+S">Guardar</button>
+        <button className="btn primary embed-save" disabled={!e.dirty || busy || e.status === 'saving'} onClick={embedSave} data-tip="Guardar" data-kbd="Ctrl+S" aria-keyshortcuts="Control+S Meta+S">Guardar</button>
       )}
       <button className="tool" data-tip="Cerrar" data-close aria-label="Cerrar" onClick={embedClose}><X size={18} strokeWidth={1.75} /><span className="tool-label">Cerrar</span></button>
     </>

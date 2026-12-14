@@ -168,9 +168,13 @@ export function Canvas() {
     // Chromium activa :focus-visible al pulsar Espacio incluso tras un clic.
     // Conservamos el origen del foco hasta que se abandone el botón.
     let clicked: HTMLButtonElement | null = null
-    const pointer = (e: PointerEvent) => { clicked = e.target instanceof Element ? e.target.closest('button') : null }
+    const click = (e: MouseEvent) => {
+      // En click ya se sabe si el navegador dio foco al botón. Un clic de teclado tiene detail 0.
+      const button = e.target instanceof Element ? e.target.closest('button') : null
+      clicked = e.detail > 0 && button === document.activeElement ? button : null
+    }
     const blur = (e: FocusEvent) => { if (e.target === clicked) clicked = null }
-    window.addEventListener('pointerdown', pointer, true)
+    window.addEventListener('click', click, true)
     window.addEventListener('focusout', blur, true)
     const down = (e: KeyboardEvent) => {
       if (e.code === 'Space' && !isTyping(e)) {
@@ -185,7 +189,7 @@ export function Canvas() {
       el.removeEventListener('wheel', onWheel)
       ro.disconnect()
       window.removeEventListener('keydown', panic, true)
-      window.removeEventListener('pointerdown', pointer, true)
+      window.removeEventListener('click', click, true)
       window.removeEventListener('focusout', blur, true)
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
