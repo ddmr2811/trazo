@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import './Palette.css'
 import { getState, setState, useStore } from '../store.ts'
+import { extract } from '../doc.ts'
 import { commands, insertIcon } from '../commands.ts'
 import { zoomToFit } from '../keys.ts'
 
@@ -53,7 +54,7 @@ function PaletteBox({ mode }: { mode: 'commands' | 'find' | 'icons' }) {
     }
     // Un nombre exacto va antes de una mención en el texto de otra capa.
     const exact = [], matches = []
-    for (const n of Object.values(doc.nodes)) {
+    for (const n of extract(doc, doc.root)) {
       const name = plain(n.name)
       if (t && name === t) exact.push(n)
       else if (!t || name.includes(t) || (n.type === 'text' && plain(n.text).includes(t))) matches.push(n)

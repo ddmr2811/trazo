@@ -3,7 +3,7 @@ import { Eye, EyeOff, Frame, Square, Circle, Type, Image, Group, Rows3, Columns3
 import { Assets } from './Assets.tsx'
 import { openSelectionMenu } from './SelectionMenu.tsx'
 import { commit, getState, select, setState, useStore } from '../store.ts'
-import { deletePage, gotoPage, isAncestor, newId, pagesOf, reparent, updateNode, type Doc, type NodeType } from '../doc.ts'
+import { deletePage, extract, gotoPage, isAncestor, newId, pagesOf, reparent, updateNode, type Doc, type NodeType } from '../doc.ts'
 import { zoomToFit } from '../keys.ts'
 
 const TYPE_ICON: Record<NodeType, typeof Frame> = { frame: Frame, rect: Square, ellipse: Circle, text: Type, image: Image, path: PenTool }
@@ -22,7 +22,7 @@ function flatten(doc: Doc, flipped: Set<string>, q: string) {
   const hits = new Set<string>()
   if (t) {
     keep = new Set()
-    for (const n of Object.values(doc.nodes)) {
+    for (const n of extract(doc, doc.root)) {
       if (hits.size >= MAX_MATCHES) break
       if (!plain(n.name).includes(t) && !(n.type === 'text' && plain(n.text ?? '').includes(t))) continue
       hits.add(n.id)
@@ -69,6 +69,16 @@ function Tree({ visible }: { visible: boolean }) {
   const list = useRef<HTMLDivElement>(null)
   const wantFocus = useRef(false)
   const { rows, hits } = useMemo(() => flatten(doc, flipped, q), [doc, flipped, q])
+  // Los padres preceden a sus hijos. Calculamos el tinte una vez, sin consultar cada fila al mover la cámara.
+  const selected = useMemo(() => new Set(selection), [selection])
+  const tinted = useMemo(() => {
+    const ids = new Set(selected)
+    for (const { id } of rows) {
+      const parent = doc.nodes[id].parent
+      if (parent && ids.has(parent)) ids.add(id)
+    }
+    return ids
+  }, [doc, rows, selected])
   const selKey = selection.join('\n')
 
   // Lo seleccionado en el lienzo se despliega en el árbol (sus padres se abren) y se trae a la vista.
@@ -172,7 +182,7 @@ function Tree({ visible }: { visible: boolean }) {
       <div ref={list} id="layer-tree" className="layers" role="tree" aria-label="Capas" aria-multiselectable="true"
         onKeyDown={onKeyDown} onDragLeave={(e) => e.currentTarget === e.target && setDrop(null)}>
         {rows.map((r) => (
-          <Row key={r.id} item={r} mark={drop?.id === r.id ? drop.where : null} setDrop={setDrop} toggle={toggle}
+          <Row key={r.id} item={r} selected={selected.has(r.id)} inside={tinted.has(r.id)} mark={drop?.id === r.id ? drop.where : null} setDrop={setDrop} toggle={toggle}
             tabbable={r.id === tabbable} renaming={renaming === r.id} setRenaming={setRenaming} onFocus={setFocusId} />
         ))}
         {!rows.length && <div className="empty">{q.trim() ? 'Nada coincide' : 'Sin capas'}</div>}
@@ -216,6 +226,8 @@ function Pages() {
 
 type RowProps = {
   item: Item
+  selected: boolean
+  inside: boolean
   mark: Where | null
   setDrop: (d: Drop) => void
   toggle: (id: string) => void
@@ -225,12 +237,9 @@ type RowProps = {
   onFocus: (id: string) => void
 }
 
-const Row = memo(function Row({ item, mark, setDrop, toggle, tabbable, renaming, setRenaming, onFocus }: RowProps) {
+const Row = memo(function Row({ item, selected, inside, mark, setDrop, toggle, tabbable, renaming, setRenaming, onFocus }: RowProps) {
   const { id, depth } = item
   const n = useStore((s) => s.doc.nodes[id])
-  const selected = useStore((s) => s.selection.includes(id))
-  // Lo que está dentro de una capa seleccionada se tiñe un poco: se ve qué se moverá con ella.
-  const inside = useStore((s) => !s.selection.includes(id) && s.selection.some((sid) => isAncestor(s.doc, sid, id)))
   const hovered = useStore((s) => s.hover === id || s.highlight === id)
   const agent = useStore((s) => s.agentTargets.includes(id))
   const readOnly = useStore((s) => s.embed.readOnly)

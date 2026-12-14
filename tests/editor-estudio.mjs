@@ -38,6 +38,10 @@ async function frame(p, w, h, count) {
 try {
   const p = await open(1440)
   const picker = p.locator('.studio-picker')
+  await p.keyboard.press('f')
+  await p.getByLabel('Ancho en píxeles').waitFor()
+  await button(p, 'Cerrar formatos').click()
+  await button(p, 'Abrir archivo').waitFor()
   await picker.getByRole('button', { name: /^Web/ }).click()
   const first = await frame(p, 1440, 1024, 1)
   await p.locator('.frame-title', { hasText: 'Web' }).waitFor()

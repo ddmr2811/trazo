@@ -27,9 +27,9 @@ const TOOL_GROUPS: ToolDef[][] = [
   [{ id: 'text', icon: Type, label: 'Texto', key: 'T' }],
 ]
 
-/** Intro o espacio sobre un botón lo pulsan a él; no deben llegar a los atajos globales del lienzo. */
+/** Intro activa el botón sin seleccionar sus hijos. El lienzo gestiona Espacio al arrastrar. */
 export const keepKeys = (e: React.KeyboardEvent) => {
-  if ((e.key === 'Enter' || e.key === ' ') && e.target instanceof Element && e.target.closest('button')) e.stopPropagation()
+  if (e.key === 'Enter' && e.target instanceof Element && e.target.closest('button')) e.stopPropagation()
 }
 
 type BarProps = {

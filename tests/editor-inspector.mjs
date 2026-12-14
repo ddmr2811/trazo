@@ -109,6 +109,43 @@ try {
     console.log('Intro en botones y tooltips de teclado OK')
   }
 
+  // Un clic deja el foco en el botón. Espacio + arrastre debe mover la cámara, nunca el marco.
+  {
+    const p = await open()
+    await select(p, 'portada')
+    const snapshot = () => p.evaluate(async () => {
+      const { camera, doc, selection, past, future } = await window.__trazo.getState()
+      return { camera, edit: { doc, selection, past, future } }
+    })
+    for (const name of ['Mover', 'Alinear a la izquierda', 'Voltear en horizontal']) {
+      const control = btn(p, name)
+      await control.click()
+      assert.ok(await control.evaluate(el => document.activeElement === el))
+      const box = await p.locator('.world [data-node="portada"]').boundingBox()
+      const x = Math.round(box.x + box.width * .7), y = Math.round(box.y + box.height * .6)
+      const before = await snapshot()
+      await p.mouse.move(x, y)
+      await p.keyboard.down('Space')
+      await p.mouse.down()
+      await p.mouse.move(x + 36, y + 22, { steps: 4 })
+      await p.mouse.up()
+      await p.keyboard.up('Space')
+      const after = await snapshot()
+      assert.deepEqual(after.edit, before.edit, name + ' → Espacio + arrastre conserva documento e historial')
+      assert.equal(after.camera.z, before.camera.z)
+      // Los cuatro incrementos de un arrastre sobre una cámara fraccionaria acumulan redondeo.
+      assert.ok(Math.abs(after.camera.x - before.camera.x - 36) < 1e-9)
+      assert.ok(Math.abs(after.camera.y - before.camera.y - 22) < 1e-9)
+    }
+    await btn(p, 'Mover').focus()
+    await p.keyboard.press('Tab')
+    assert.ok(await btn(p, 'Mano').evaluate(el => document.activeElement === el))
+    await p.keyboard.press('Space')
+    assert.equal(await btn(p, 'Mano').getAttribute('aria-pressed'), 'true')
+    await p.context().close()
+    console.log('Espacio tras clic y activación desde teclado OK')
+  }
+
   // 4 · Móvil: la hoja de Archivo conserva exportar, compartir y el nombre del documento.
   {
     const p = await open({ width: 390, height: 844 })

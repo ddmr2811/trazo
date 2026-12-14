@@ -130,8 +130,8 @@ function FramePicker() {
         <strong>{drawing ? 'Añadir marco' : 'Crear marco'}</strong>
         {!drawing && <button className="studio-open" onClick={openDoc}><FolderOpen size={15} /> Abrir archivo</button>}
         <button aria-label="Cerrar formatos" onClick={() => {
-          dismiss(true)
           if (drawing) setState({ tool: 'select' })
+          else dismiss(true)
         }}><X size={16} /></button>
       </div>
       <div className="studio-formats">

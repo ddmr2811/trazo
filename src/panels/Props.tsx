@@ -394,7 +394,7 @@ function Fills({ fills, set }: { fills: Paint[]; set: (f: Paint[]) => void }) {
           <ColorField value={f.from} onCommit={(v) => upd(i, { from: v })} />
           {f.type !== 'solid' && <ColorField value={f.to ?? f.from} onCommit={(v) => upd(i, { to: v })} />}
           {f.type === 'linear' && <Num label="°" value={f.angle ?? 180} min={-360} max={360} onCommit={(v) => upd(i, { angle: v })} />}
-          <button className="icon-btn" data-tip="Quitar degradado" aria-label="Quitar relleno" onClick={() => set(fills.filter((_, j) => j !== i))}><X size={14} /></button>
+          <button className="icon-btn" data-tip="Quitar relleno" aria-label="Quitar relleno" onClick={() => set(fills.filter((_, j) => j !== i))}><X size={14} /></button>
         </div>
       ))}
     </div>

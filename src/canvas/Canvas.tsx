@@ -167,7 +167,8 @@ export function Canvas() {
     window.addEventListener('keydown', panic, true)
     const down = (e: KeyboardEvent) => {
       if (e.code === 'Space' && !isTyping(e)) {
-        e.preventDefault()
+        // Al soltar Espacio sin arrastrar, el botón con foco conserva su activación nativa.
+        if (!(e.target instanceof HTMLButtonElement)) e.preventDefault()
         setSpace(true)
       }
     }
