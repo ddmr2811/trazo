@@ -54,6 +54,11 @@ try {
     await button('Solo lienzo').click()
   }
   await button('Mostrar interfaz').click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await button('Diseño y chat').click()
+  await page.locator('.panel.right [role=tab]:focus').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('.panel.right').waitFor({ state: 'hidden' })
   assert.deepEqual(await state(), original, 'Medir, abrir y cerrar controles conserva la selección y el historial')
   assert.deepEqual(errors, [])
   console.log('OK · medir en el lienzo y recuperar controles y foco')

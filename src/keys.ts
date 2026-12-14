@@ -21,7 +21,8 @@ function canvasSize() {
 function viewArea(canvas: DOMRect) {
   const bar = document.querySelector('.prompt-bar:not([hidden])') ?? document.querySelector('.tools')
   const nav = document.querySelector('.view-nav')?.getBoundingClientRect()
-  const available = bar?.getClientRects().length ? bar.getBoundingClientRect().top - canvas.top : canvas.height - 80
+  const barBox = bar?.getBoundingClientRect()
+  const available = barBox?.height ? barBox.top - canvas.top : canvas.height
   const pad = Math.max(0, Math.min(64, canvas.width * 0.08, available * 0.12))
   const top = Math.max(pad, nav?.height ? nav.bottom - canvas.top + 6 : 0)
   return { pad, height: available - pad - top, center: (available - pad + top) / 2 }
@@ -221,6 +222,8 @@ export function installKeys() {
     if (s.editingPath && (e.key === 'Escape' || e.key === 'Enter')) { setState({ editingPath: null }); return }
     if (e.shiftKey && k === 'i') { e.preventDefault(); setState({ palette: 'icons' }); return }
     if (e.key === 'Escape') {
+      // Si se cierra una superficie superpuesta, no cambies además la capa activa.
+      if (document.querySelector('.drawer-back, .view-nav .popover')) return
       const p = s.selection.length === 1 ? s.doc.nodes[s.selection[0]]?.parent : null
       setState({ selection: p ? [p] : [], tool: 'select' })
       return
