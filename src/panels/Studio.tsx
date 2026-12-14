@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { FolderOpen, PanelTopClose, PanelTopOpen, X } from 'lucide-react'
 import { isTyping, unionBounds } from '../canvas/Canvas.tsx'
 import { defaults, extract, insertNode, newId } from '../doc.ts'
@@ -83,6 +83,41 @@ export function useStudio() {
   }
 }
 
+function Thumb({ name, w, h }: { name: string, w: number, h: number }) {
+  const deck = name === 'Presentación' ? 6 : 0
+  const scale = Math.min(76 / w, (56 - deck) / h)
+  const pw = w * scale, ph = h * scale
+  const x = (88 - pw) / 2, y = (68 - ph + deck) / 2
+  const r = name === 'Móvil' ? pw * 0.2 : 1.5
+  const mark = (cx: number, cy: number, dx: number, dy: number) =>
+    `M${cx + dx * 1.5} ${cy}h${dx * 4.5}M${cx} ${cy + dy * 1.5}v${dy * 4.5}`
+  return (
+    <svg className="studio-thumb" viewBox="0 0 88 68" aria-hidden="true">
+      {deck > 0 && <>
+        <rect className="studio-deck" x={x + pw * 0.16} y={y - 6} width={pw * 0.68} height={ph} rx={r} />
+        <rect className="studio-deck near" x={x + pw * 0.08} y={y - 3} width={pw * 0.84} height={ph} rx={r} />
+      </>}
+      <rect className="studio-paper" x={x} y={y} width={pw} height={ph} rx={r} />
+      {name === 'Web' && <>
+        <path className="studio-chrome" d={`M${x} ${y + r}a${r} ${r} 0 0 1 ${r} ${-r}h${pw - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}V${y + 6.5}H${x}Z`} />
+        {[0, 1, 2].map(i => <circle key={i} className="studio-dot" cx={x + 4 + i * 3.4} cy={y + 3.3} r={1} />)}
+      </>}
+      {name === 'Móvil' && <>
+        <rect className="studio-island" x={x + pw / 2 - 4} y={y + 3} width={8} height={2.6} rx={1.3} />
+        <rect className="studio-dot" x={x + pw / 2 - 5} y={y + ph - 3.6} width={10} height={1.4} rx={0.7} />
+      </>}
+      {name === 'Cartel' && <path className="studio-crop" d={
+        mark(x, y, -1, -1) + mark(x + pw, y, 1, -1) + mark(x, y + ph, -1, 1) + mark(x + pw, y + ph, 1, 1)
+      } />}
+      <g className="studio-select">
+        <rect x={x} y={y} width={pw} height={ph} />
+        {[[x, y], [x + pw, y], [x, y + ph], [x + pw, y + ph]].map(([cx, cy]) =>
+          <rect key={`${cx}-${cy}`} className="studio-handle" x={cx - 1.6} y={cy - 1.6} width={3.2} height={3.2} />)}
+      </g>
+    </svg>
+  )
+}
+
 function FramePicker() {
   const empty = useStore((s) => !s.doc.root.length)
   const tool = useStore((s) => s.tool)
@@ -93,16 +128,16 @@ function FramePicker() {
     <section className={drawing ? 'studio-picker drawing' : 'studio-picker'} aria-label="Crear marco">
       <div className="studio-head">
         <strong>{drawing ? 'Añadir marco' : 'Crear marco'}</strong>
-        {!drawing && <button onClick={openDoc}><FolderOpen size={15} /> Abrir archivo</button>}
+        {!drawing && <button className="studio-open" onClick={openDoc}><FolderOpen size={15} /> Abrir archivo</button>}
         <button aria-label="Cerrar formatos" onClick={() => {
           dismiss(true)
           if (drawing) setState({ tool: 'select' })
         }}><X size={16} /></button>
       </div>
       <div className="studio-formats">
-        {formats.map(([name, w, h]) => (
-          <button key={name} onClick={() => createFrame(name, w, h)}>
-            {!drawing && <span aria-hidden="true"><i style={{ width: Math.min(72, 56 * w / h), aspectRatio: w / h }}>A</i></span>}
+        {formats.map(([name, w, h], i) => (
+          <button key={name} style={{ '--i': i } as CSSProperties} onClick={() => createFrame(name, w, h)}>
+            <Thumb name={name} w={w} h={h} />
             {name}<small>{w} × {h}</small>
           </button>
         ))}
@@ -113,7 +148,7 @@ function FramePicker() {
         createFrame('Marco', Number(data.get('w')), Number(data.get('h')))
       }}>
         <input aria-label="Ancho en píxeles" name="w" type="number" required min="1" max="10000" defaultValue="800" />
-        ×
+        <span aria-hidden="true">×</span>
         <input aria-label="Alto en píxeles" name="h" type="number" required min="1" max="10000" defaultValue="600" />
         <button>Crear marco</button>
       </form>}
