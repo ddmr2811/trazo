@@ -8,7 +8,7 @@
     "build": "tsc -p . && vite build",
     "start": "node server/index.ts",
     "test": "vitest run",
-    "test:navegador": "pnpm run build && node tests/editor-responsive.mjs && node tests/editar-copia.mjs && node tests/editor-navegar.mjs && node tests/variantes-detener.mjs"
+    "test:navegador": "pnpm run build && node --test --test-concurrency=1 tests/*.mjs"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.1",
