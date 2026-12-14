@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Folder, FolderOpen, X } from 'lucide-react'
 import { setState, useStore, type CarpetaAbierta, type Papel } from '../store.ts'
 
@@ -6,7 +6,8 @@ interface Carpeta { id: string; nombre: string; licencia: string; materia: boole
 
 let lista: Carpeta[] = []
 let cargando: Promise<Carpeta[]> | null = null
-const cargar = () => (cargando ??= fetch('/api/carpetas').then((r) => (r.ok ? r.json() : [])).then((x: Carpeta[]) => (lista = x)).catch(() => []))
+const cargar = () => (cargando ??= fetch('/api/carpetas').then((r) => r.ok ? r.json() : Promise.reject())
+  .then((x: Carpeta[]) => (lista = x)).catch(() => { cargando = null; return [] }))
 
 const PAPEL: Record<Papel, string> = { referencia: 'Referencia', materia_prima: 'Materia prima' }
 
@@ -17,22 +18,37 @@ function elegir(id: string, role: Papel | null) {
 /** Selector de carpetas de Dani: hoja de contacto, licencia y papel (materia prima solo con licencia libre o propia). */
 export function FolderPicker({ compact = false }: { compact?: boolean }) {
   const folders = useStore((s) => s.folders)
+  const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState(lista)
+  const [loading, setLoading] = useState(false)
   const [big, setBig] = useState<Carpeta | null>(null)
   useEffect(() => {
-    if (open && !items.length) cargar().then(setItems)
+    if (open && !items.length) {
+      setLoading(true)
+      cargar().then(result => { setItems(result); setLoading(false) })
+    }
   }, [open, items.length])
   useEffect(() => {
     if (!open) return
-    const close = () => { setOpen(false); setBig(null) }
-    window.addEventListener('pointerdown', close)
-    return () => window.removeEventListener('pointerdown', close)
+    const close = (e: PointerEvent) => {
+      if (trigger.current?.parentElement?.contains(e.target as Node)) return
+      setOpen(false)
+      setBig(null)
+    }
+    window.addEventListener('pointerdown', close, true)
+    return () => window.removeEventListener('pointerdown', close, true)
   }, [open])
   return (
-    <div className="style-pick folder-pick" onPointerDown={(e) => e.stopPropagation()}>
-      <button className={`vary${folders.length ? ' on' : ''}`} onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-expanded={open}
-        title="Carpetas de Dani como referencia o materia prima">
+    <div className="style-pick folder-pick" onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => {
+      if (!open || e.key !== 'Escape') return
+      e.stopPropagation()
+      setBig(null)
+      setOpen(false)
+      trigger.current?.focus()
+    }}>
+      <button ref={trigger} className={`vary${folders.length ? ' on' : ''}`} onClick={() => { setBig(null); setOpen(!open) }} aria-haspopup="dialog" aria-expanded={open}
+        aria-label={folders.length ? `Carpetas · ${folders.length}` : 'Carpetas'} title="Carpetas de referencia o materia prima">
         <Folder size={16} strokeWidth={1.75} />{compact ? (folders.length ? ` ${folders.length}` : '') : ` Carpetas${folders.length ? ` · ${folders.length}` : ''}`}
       </button>
       {open && (
@@ -44,7 +60,7 @@ export function FolderPicker({ compact = false }: { compact?: boolean }) {
             </div>
           ) : (
             <>
-              {!items.length && <div className="folder-empty">Cargando carpetas…</div>}
+              {!items.length && <div className="folder-empty" role="status">{loading ? 'Cargando carpetas…' : 'No hay carpetas disponibles'}</div>}
               {items.map((c) => {
                 const role = folders.find((f) => f.id === c.id)?.role ?? null
                 return (

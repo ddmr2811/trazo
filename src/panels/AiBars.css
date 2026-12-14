@@ -19,6 +19,7 @@
   text-align: left;
 }
 .stage .prompt-bar { gap: 2px; }
+.stage .prompt-bar:has(.popover) { z-index: 14; }
 .stage .prompt-bar textarea { font-size: 15px; }
 .stage .prompt-bar textarea::placeholder { color: #adb2be; }
 .prompt-bar .style-pick, .prompt-bar .vary { min-width: 0; }
