@@ -1,4 +1,5 @@
 // Acciones de la selección (clic derecho en el lienzo o en Capas, tecla Menú o Mayús+F10 en Capas).
+import { distances, measuringSelection } from '../canvas/measure.ts'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { commit, getState, select, useStore } from '../store.ts'
 import { updateNode } from '../doc.ts'
@@ -34,9 +35,15 @@ function MenuBox({ menu, close }: { menu: Menu; close: () => void }) {
   const readOnly = useStore((s) => s.embed.readOnly)
   const one = sel.length === 1 ? doc.nodes[sel[0]] : null
   const hidden = sel.length > 0 && sel.every((id) => doc.nodes[id].hidden)
+  const measuring = useStore(measuringSelection)
+  const margins = measuring && one?.parent && distances(doc, measuring, one.parent).length
 
   const items: { label: string; keys?: string; run: () => void; danger?: boolean; off?: boolean }[] = [
     { label: 'Encuadrar', keys: 'Mayús 2', run: () => zoomToFit(getState().selection, true) },
+    ...(margins ? [{
+      label: document.querySelector('.canvas [data-margins]') ? 'Ocultar márgenes al padre' : 'Mostrar márgenes al padre',
+      run: () => window.dispatchEvent(new Event('trazo:margins')),
+    }] : []),
     ...(one?.parent ? [{ label: 'Seleccionar el padre', keys: 'Esc', run: () => select([one.parent!]) }] : []),
     ...(one?.children.length ? [{ label: 'Seleccionar el contenido', keys: 'Intro', run: () => select([...one.children]) }] : []),
     ...(readOnly ? [] : [

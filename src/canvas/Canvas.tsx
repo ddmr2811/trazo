@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as RPE } from 'react'
+import { Distances } from './Distances.tsx'
 import { NodeView } from './NodeView.tsx'
 import { Overlay } from './Overlay.tsx'
 import { snapEdge, snapMove, snapTargets, guidesFor } from './snap.ts'
@@ -505,6 +506,7 @@ export function Canvas() {
         {root.map((id) => <NodeView key={id} id={id} />)}
       </div>
       <Overlay />
+      <Distances canvas={ref} />
     </div>
   )
 }
