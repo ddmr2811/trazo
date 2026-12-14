@@ -6,6 +6,7 @@ import { TopBar } from './panels/TopBar.tsx'
 import { AiPanel } from './panels/AiPanel.tsx'
 import { AgentBar, PromptBar } from './panels/AiBars.tsx'
 import { Palette } from './panels/Palette.tsx'
+import { useStudio } from './panels/Studio.tsx'
 import { ViewNav } from './panels/ViewNav.tsx'
 import { SelectionMenu } from './panels/SelectionMenu.tsx'
 import { EMBEDDED, VIEWER, setState, useStore } from './store.ts'
@@ -17,6 +18,7 @@ const narrow = matchMedia('(max-width: 979px)')
 const roomy = () => innerWidth >= 1280
 
 export function App() {
+  const { solo, controls } = useStudio()
   const [compact, setCompact] = useState(narrow.matches)
   const [drawer, setDrawer] = useState<'left' | 'right' | null>(null)
   const [hidden, setHidden] = useState(() => ({ left: false, right: !roomy() }))
@@ -78,7 +80,7 @@ export function App() {
     return () => window.removeEventListener('trazo:fit', fit)
   }, [])
   return (
-    <div data-left={visible('left')} data-right={visible('right')} className={`app${presenting !== null ? ' presenting' : ''}${VIEWER ? ' viewer' : ''}`}>
+    <div data-solo={solo} data-left={visible('left')} data-right={visible('right')} className={`app${presenting !== null ? ' presenting' : ''}${VIEWER ? ' viewer' : ''}`}>
       {presenting !== null && <SlideBar i={presenting} />}
       <TopBar left={visible('left')} right={visible('right')} toggle={toggle}
         prompt={prompt} togglePrompt={() => setPrompt(!prompt)} />
@@ -91,6 +93,7 @@ export function App() {
           <AgentBar />
           {!readOnly && <PromptBar expanded={prompt} expand={setPrompt} />}
           <ViewNav />
+          {controls}
           <Palette />
         </div>
         {!VIEWER && <aside className="panel right">
