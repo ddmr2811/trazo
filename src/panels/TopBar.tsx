@@ -112,7 +112,7 @@ export function TopBar({ left, right, toggle, prompt, togglePrompt }: BarProps) 
         </div>}
       </div>}
 
-      {VIEWER || EMBEDDED ? <EmbedTitle /> : <DocName />}
+      {VIEWER || EMBEDDED ? <EmbedTitle /> : !more && <DocName />}
       {!VIEWER && (
         <div className="history" role="group" aria-label="Historial">
           <button className="tool" data-tip="Deshacer" data-kbd="Ctrl+Z" aria-label="Deshacer" disabled={!canUndo} onClick={undo}><Undo2 size={17} strokeWidth={1.75} /></button>
@@ -187,7 +187,7 @@ function DocName() {
   const name = useStore((s) => s.doc.name)
   return (
     <span className="doc-title">
-      <input className="doc-name" value={name} spellCheck={false} aria-label="Nombre del documento" size={Math.max(8, Math.min(40, name.length + 1))}
+      <input className="doc-name" value={name} maxLength={200} spellCheck={false} aria-label="Nombre del documento" size={Math.max(8, Math.min(40, name.length + 1))}
         onChange={(e) => setState((s) => ({ doc: { ...s.doc, name: e.target.value } }))}
         onBlur={(e) => !e.target.value.trim() && commit({ ...getState().doc, name: 'Sin título' })}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && e.currentTarget.blur()} />

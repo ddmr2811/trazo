@@ -204,7 +204,7 @@ function Pages() {
       {pages.map((p) => (
         <div key={p.id} className={`page-row${p.id === cur ? ' on' : ''}`} onClick={() => p.id !== cur && go(p.id)} onDoubleClick={() => !ro && setEditing(p.id)}>
           {editing === p.id ? (
-            <input autoFocus defaultValue={p.name} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setEditing(null) }}
+            <input autoFocus maxLength={80} defaultValue={p.name} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setEditing(null) }}
               onBlur={(e) => { setEditing(null); const v = e.target.value.trim(); if (v && v !== p.name) commit({ ...getState().doc, pages: pagesOf(getState().doc).map((x) => (x.id === p.id ? { ...x, name: v } : x)) }) }} />
           ) : <span>{p.name}</span>}
           {pages.length > 1 && !ro && <button className="icon-btn" data-tip="Borrar página" aria-label="Borrar página" onClick={(e) => { e.stopPropagation(); if (confirm(`¿Borrar la página «${p.name}» y todo lo que tiene?`)) commit(deletePage(getState().doc, p.id)) }}><Trash2 size={13} /></button>}
@@ -308,6 +308,7 @@ const Row = memo(function Row({ item, mark, setDrop, toggle, tabbable, renaming,
           className="rename"
           autoFocus
           aria-label="Nombre de la capa"
+          maxLength={80}
           defaultValue={n.name}
           onFocus={(e) => e.currentTarget.select()}
           onBlur={(e) => {

@@ -32,7 +32,7 @@ export function Props() {
         <Section title="Documento">
           <label className="field wide">
             <span>Nombre</span>
-            <TextIn value={docName} onCommit={(v) => commit({ ...getState().doc, name: v || 'Sin título' })} />
+            <TextIn value={docName} maxLength={200} onCommit={(v) => commit({ ...getState().doc, name: v || 'Sin título' })} />
           </label>
         </Section>
         <Section title="Marca" fold="marca" summary={brand?.idea || undefined}>
@@ -96,7 +96,7 @@ export function Props() {
       <div className="sel-head">
         <Icon size={14} strokeWidth={1.75} className="sel-icon" aria-hidden />
         {multi ? <span className="sel-name">{selection.length} capas</span>
-          : <input className="sel-name" aria-label="Nombre de la capa" defaultValue={n.name} key={n.name} spellCheck={false} disabled={aiBusy}
+          : <input className="sel-name" aria-label="Nombre de la capa" maxLength={80} defaultValue={n.name} key={n.name} spellCheck={false} disabled={aiBusy}
               onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = n.name; e.currentTarget.blur() } }}
               onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v && v !== n.name) commit(updateNode(getState().doc, n.id, { name: v })); else e.currentTarget.value = n.name }} />}
         <div className="align-row" role="toolbar" aria-label="Alinear">
@@ -403,7 +403,13 @@ function Fills({ fills, set }: { fills: Paint[]; set: (f: Paint[]) => void }) {
 
 // Secciones plegadas, recordadas en este navegador.
 const FOLD_KEY = 'trazo.inspector.plegadas'
-const folded = new Set<string>((() => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) ?? '[]') as string[] } catch { return [] } })())
+function savedSections(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(FOLD_KEY) ?? '[]')
+    return Array.isArray(saved) ? saved.filter(key => typeof key === 'string') : []
+  } catch { return [] }
+}
+const folded = new Set(savedSections())
 
 /** Sección del inspector. Con `fold` se pliega desde su cabecera y, plegada, enseña un resumen de sus valores;
  * `action` añade o quita la propiedad (Figma: +/−). Sin hijos queda solo la cabecera. */
@@ -438,9 +444,9 @@ function SectionAction({ icon: I, label, kbd, onClick }: { icon: LucideIcon; lab
   return <button className="icon-btn section-act" aria-label={label} data-tip={label} data-kbd={kbd} disabled={busy} onClick={onClick}><I size={15} /></button>
 }
 
-function TextIn({ value, onCommit, placeholder }: { value: string; onCommit: (v: string) => void; placeholder?: string }) {
+function TextIn({ value, onCommit, placeholder, maxLength }: { value: string; onCommit: (v: string) => void; placeholder?: string; maxLength?: number }) {
   return (
-    <input className="text-in" defaultValue={value} key={value} placeholder={placeholder} spellCheck={false}
+    <input className="text-in" defaultValue={value} key={value} placeholder={placeholder} maxLength={maxLength} spellCheck={false}
       onBlur={(e) => e.currentTarget.value !== value && onCommit(e.currentTarget.value.trim())}
       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
   )

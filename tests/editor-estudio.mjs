@@ -40,6 +40,7 @@ try {
   const picker = p.locator('.studio-picker')
   await picker.getByRole('button', { name: /^Web/ }).click()
   const first = await frame(p, 1440, 1024, 1)
+  await p.locator('.frame-title', { hasText: 'Web' }).waitFor()
   await p.keyboard.press('f')
   await p.getByLabel('Ancho en píxeles').fill('512')
   await p.getByLabel('Alto en píxeles').fill('768')

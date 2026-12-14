@@ -78,6 +78,12 @@ try {
     assert.equal((await node(p, 'onda')).name, 'Onda grande', 'Esc no guarda')
     assert.equal(await nombre.inputValue(), 'Onda grande', 'Esc restaura el campo')
     assert.deepEqual(await sel(p), ['onda'], 'Esc en el nombre no suelta la selección')
+    await nombre.fill('A'.repeat(101))
+    await nombre.press('Enter')
+    assert.equal((await node(p, 'onda')).name, 'A'.repeat(80))
+    await p.evaluate(() => localStorage.setItem('trazo.inspector.plegadas', '{}'))
+    await p.reload()
+    await p.locator('.world [data-node]').first().waitFor()
     await p.context().close()
     console.log('Acciones de sección y nombre OK')
   }
@@ -114,6 +120,9 @@ try {
       assert.ok((await b.boundingBox()).height >= 44, `${name} con 44 px táctiles`)
     }
     const nombre = p.getByRole('textbox', { name: 'Nombre del documento' })
+    assert.equal(await p.getByLabel('Nombre del documento').count(), 1, 'La hoja reutiliza el nombre del documento')
+    await nombre.fill('A'.repeat(220))
+    assert.equal(await nombre.inputValue(), 'A'.repeat(200))
     await nombre.fill('Pulso móvil')
     await nombre.press('Enter')
     assert.equal((await p.evaluate(async () => (await window.__trazo.getState()).doc.name)), 'Pulso móvil')

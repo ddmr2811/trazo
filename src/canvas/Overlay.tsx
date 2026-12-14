@@ -43,7 +43,7 @@ export function Overlay() {
         const reserve = keep ? 170 : varies && sel[0] === id ? 92 : 0
         const width = Math.min(b.w - reserve, n.name.length * 7 + (n.variant ? 26 : 0))
         // La etiqueta no se monta sobre otro frame: si no cabe encima del suyo, se omite.
-        const clash = width < 28 || frames.some((o) => o.id !== id && o.b.x < b.x + width && o.b.x + o.b.w > b.x && o.b.y < b.y - 2 && o.b.y + o.b.h > b.y - 22)
+        const clash = b.w - reserve < 28 || frames.some((o) => o.id !== id && o.b.x < b.x + width && o.b.x + o.b.w > b.x && o.b.y < b.y - 2 && o.b.y + o.b.h > b.y - 22)
         return (
           <div key={id}>
             {!clash && <div data-node={id} className={`frame-title${selection.includes(id) ? ' on' : ''}${n.variant ? ' variant' : ''}${n.main || n.set ? ' main' : n.instanceOf ? ' inst' : ''}`}
