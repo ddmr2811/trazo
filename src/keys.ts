@@ -233,6 +233,7 @@ export function installKeys() {
       return
     }
     if (e.key.startsWith('Arrow')) {
+      if ((e.target as Element).closest?.('[role=tablist], [role=radiogroup]')) return
       e.preventDefault()
       const d = e.shiftKey ? 10 : 1
       nudge(e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0, e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0)

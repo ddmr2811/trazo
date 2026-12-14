@@ -345,8 +345,15 @@ try {
   // 8 · Cajones en pantallas estrechas: el foco entra al abrir y vuelve al botón al cerrar.
   for (const width of toca(8) ? [768, 390] : []) {
     const p = await open(base, { width, height: 800 })
+    await p.evaluate(() => window.__trazo.setState({ selection: ['b-onda'] }))
+    const y = async () => JSON.parse((await state(p)).doc).nodes['b-onda'].y
+    const before = await state(p)
     await btn(p, 'Capas y recursos').click()
     await p.waitForFunction(() => document.activeElement?.matches('.panel.left [role=tab]'))
+    await p.keyboard.press('ArrowDown')
+    await p.keyboard.press('ArrowRight')
+    assert.ok((await state(p)).doc === before.doc, 'Las flechas en las pestañas no mueven la selección')
+    assert.equal((await state(p)).past, before.past, 'Las flechas en las pestañas no crean historial')
     const search = p.getByRole('searchbox', { name: 'Buscar capas' })
     await search.fill('a')
     await search.press('Escape')
@@ -355,6 +362,12 @@ try {
     await p.keyboard.press('Escape')
     assert.ok(await p.locator('.panel.left').isHidden())
     assert.equal(await focused(p), 'Capas y recursos')
+    await p.locator('.canvas').click({ position: { x: 5, y: 5 } })
+    await p.evaluate(() => window.__trazo.setState({ selection: ['b-onda'] }))
+    const y0 = await y()
+    await p.keyboard.press('ArrowDown')
+    assert.equal(await y(), y0 + 1, 'Con el foco en el lienzo, ↓ sigue moviendo la selección')
+    assert.equal((await state(p)).past, before.past + 1)
     await btn(p, 'Diseño y chat').click()
     await p.waitForFunction(() => document.activeElement?.matches('.panel.right [role=tab]'))
     await p.locator('.drawer-back').click({ position: { x: 5, y: 5 } })

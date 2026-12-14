@@ -55,7 +55,7 @@ export function useAiDraft() {
   const [text, setText] = useState('')
   const send = async (frame?: string) => {
     if (getState().aiBusy || (!frame && !text.trim())) return
-    ref.current?.focus()
+    if (!frame) ref.current?.focus()
     setText('')
     if (frame) await runVariants(frame, text)
     else await runAI(text)

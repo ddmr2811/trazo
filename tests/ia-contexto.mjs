@@ -4,6 +4,13 @@ import { chromium } from 'playwright'
 import { preview } from 'vite'
 import { defaults, emptyDoc } from '../src/doc.ts'
 
+// Cada botón responde al toque junto a sus cuatro bordes y en el centro: nada flotante lo tapa.
+// Sin esquinas exactas: el hit testing respeta border-radius.
+const reachable = loc => loc.evaluateAll(els => els.length > 0 && els.every(el => {
+  const r = el.getBoundingClientRect()
+  return [[2, r.height / 2], [r.width - 2, r.height / 2], [r.width / 2, 2], [r.width / 2, r.height - 2], [r.width / 2, r.height / 2]]
+    .every(([x, y]) => el.contains(document.elementFromPoint(r.left + x, r.top + y)))
+}))
 const browser = await chromium.launch()
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
 try {
@@ -68,6 +75,7 @@ try {
     const agent = p.locator('.agent-bar')
     await agent.waitFor()
     assert.deepEqual(await canvas.boundingBox(), before)
+    assert.ok(await reachable(agent.locator('button')), 'Detener y velocidad sin tapar durante la generación')
     assert.ok(await input.evaluate(el => el === document.activeElement))
     await input.fill('Siguiente cambio')
     await agent.locator('.speed button').nth(1).click()
@@ -82,6 +90,7 @@ try {
     assert.equal(await input.inputValue(), 'Siguiente cambio')
     await input.press('Enter')
     await p.locator('.agent-bar.error').waitFor()
+    assert.ok(await reachable(agent.locator('button')), 'Acciones del error sin tapar')
     assert.equal(await input.inputValue(), 'Siguiente cambio')
     assert.equal(await tools.evaluate(el => getComputedStyle(el).opacity), '1')
     await capture('error')
@@ -92,13 +101,23 @@ try {
     await input.press('Enter')
     await target.filter({ hasText: 'Ventas' }).waitFor()
     await variants.waitFor()
+    assert.ok(await reachable(agent.locator('button')), 'Deshacer turno sin tapar')
     await agent.locator('.bar-btn').click()
     await variants.waitFor()
     assert.equal(await p.evaluate(async () => (await window.__trazo.getState()).doc.nodes.c.name), 'Entradas')
     await set({ selection: ['c'] })
+    let releaseDirections
+    const holdDirections = new Promise(resolve => { releaseDirections = resolve })
+    await p.route('**/api/direcciones', async route => { await holdDirections; await route.fulfill({ status: 503 }) })
     const directions = p.waitForRequest('**/api/direcciones')
     await variants.click()
     assert.equal((await directions).postDataJSON().of, 'b')
+    assert.ok(await input.evaluate(el => el !== document.activeElement), 'Variantes no abre el teclado del textarea')
+    await p.locator('.agent-bar[data-working=true]').waitFor()
+    assert.ok(await reachable(agent.locator('button')), 'Detener sin tapar durante las variantes')
+    await capture('variantes')
+    await agent.getByRole('button', { name: 'Detener' }).click()
+    releaseDirections()
     await p.close()
     console.log(width, 'OK')
   }
