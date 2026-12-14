@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Ellipsis, PanelLeft, PanelRight, MessageSquarePlus, Play, MousePointer2, Frame, Square, Circle, Type, ImagePlus, Hand, PenTool, Shapes, Undo2, Redo2, FolderOpen, Save, Download, X, FileInput, Share2, Presentation, Copy, Cpu, Eraser, Files, Trash2 } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Ellipsis, PanelLeft, PanelRight, MessageSquarePlus, Play, MousePointer2, Frame, Square, Circle, Type, ImagePlus, Hand, PenTool, Shapes, Undo2, Redo2, FolderOpen, Save, Download, X, FileInput, Share2, Presentation, Copy, Cpu, Eraser, Files, Trash2, Pencil } from 'lucide-react'
 import { EMBEDDED, VIEWER, commit, copyId, editCopy, getState, saveDraft, redo, setState, undo, useStore, type Tool } from '../store.ts'
 import { deleteCopy, listCopies, type CopyInfo } from '../copies.ts'
 import { exportPdf, present, shareLink } from '../share.ts'
@@ -9,16 +9,28 @@ import { addImage } from '../keys.ts'
 import { exportReactZip, importFile, importWebUrl } from '../importers.ts'
 import { runAI } from '../agent/runner.ts'
 import { modeloVigente, type ProvPublico } from '../modelos.ts'
+import './Interfaz.css'
 
-const TOOLS: { id: Tool; icon: typeof Frame; label: string; key: string }[] = [
-  { id: 'select', icon: MousePointer2, label: 'Mover', key: 'V' },
-  { id: 'frame', icon: Frame, label: 'Frame', key: 'F' },
-  { id: 'rect', icon: Square, label: 'Rectángulo', key: 'R' },
-  { id: 'ellipse', icon: Circle, label: 'Elipse', key: 'O' },
-  { id: 'text', icon: Type, label: 'Texto', key: 'T' },
-  { id: 'pen', icon: PenTool, label: 'Pluma', key: 'P' },
-  { id: 'hand', icon: Hand, label: 'Mano', key: 'H' },
+type ToolDef = { id: Tool; icon: typeof Frame; label: string; key: string }
+// Grupos del dock: mirar y moverse, dibujar formas, contenido.
+const TOOL_GROUPS: ToolDef[][] = [
+  [
+    { id: 'select', icon: MousePointer2, label: 'Mover', key: 'V' },
+    { id: 'hand', icon: Hand, label: 'Mano', key: 'H' },
+  ],
+  [
+    { id: 'frame', icon: Frame, label: 'Frame', key: 'F' },
+    { id: 'rect', icon: Square, label: 'Rectángulo', key: 'R' },
+    { id: 'ellipse', icon: Circle, label: 'Elipse', key: 'O' },
+    { id: 'pen', icon: PenTool, label: 'Pluma', key: 'P' },
+  ],
+  [{ id: 'text', icon: Type, label: 'Texto', key: 'T' }],
 ]
+
+/** Intro o espacio sobre un botón lo pulsan a él; no deben llegar a los atajos globales del lienzo. */
+export const keepKeys = (e: React.KeyboardEvent) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target instanceof Element && e.target.closest('button')) e.stopPropagation()
+}
 
 type BarProps = {
   left: boolean
@@ -36,26 +48,34 @@ export function TopBar({ left, right, toggle, prompt, togglePrompt }: BarProps) 
       if (!(e.target as Element).closest('.file-actions, .more')) setMore(false)
     }
     const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMore(false)
+      if (e.key === 'Escape' && !document.querySelector('.file-actions .popover')) setMore(false)
     }
+    const wide = matchMedia('(min-width: 721px)')
+    const fold = () => wide.matches && setMore(false)
     window.addEventListener('pointerdown', close)
     window.addEventListener('keydown', escape)
+    wide.addEventListener('change', fold)
     return () => {
       window.removeEventListener('pointerdown', close)
       window.removeEventListener('keydown', escape)
+      wide.removeEventListener('change', fold)
     }
   }, [more])
   const tool = useStore((s) => s.tool)
-  const name = useStore((s) => s.doc.name)
   const canUndo = useStore((s) => s.past.length > 0 && !s.aiBusy)
   const canRedo = useStore((s) => s.future.length > 0 && !s.aiBusy)
   const readOnly = useStore((s) => s.embed.readOnly)
   const viewerReady = useStore((s) => s.viewerReady)
   const [menu, setMenu] = useState<null | 'export' | 'image' | 'import' | 'share' | 'model' | 'copies'>(null)
   const imageBtn = useRef<HTMLButtonElement>(null)
+  const pick = (m: NonNullable<typeof menu>) => setMenu(menu === m ? null : m)
+  const view = <>
+    <button className="tool" data-tip="Presentar" data-kbd="Ctrl+Alt+Intro" data-close aria-label="Presentar" onClick={() => present(0)}><Presentation size={17} strokeWidth={1.75} /><span className="tool-label">Presentar</span></button>
+    <button className="tool" data-tip="Ver en movimiento" data-close aria-label="Ver en movimiento" onClick={() => previewWeb()}><Play size={17} strokeWidth={1.75} /><span className="tool-label">Ver en movimiento</span></button>
+  </>
 
   return (
-    <header className="topbar">
+    <header className="topbar" onKeyDown={keepKeys}>
       <div className="brand" title="Trazo">
         <svg width="20" height="20" viewBox="0 0 32 32" aria-hidden>
           <rect x="5" y="5" width="22" height="22" fill="none" stroke="var(--accent)" strokeWidth="3" strokeDasharray="66 22" />
@@ -63,85 +83,197 @@ export function TopBar({ left, right, toggle, prompt, togglePrompt }: BarProps) 
         </svg>
         <span>Trazo</span>
       </div>
-      {!VIEWER && <button className="tool panel-toggle" data-side="left" aria-label="Capas y recursos" title="Capas y recursos" aria-expanded={left} onClick={() => toggle('left')}><PanelLeft size={17} /></button>}
+      {!VIEWER && <button className="tool panel-toggle" data-side="left" aria-label="Capas y recursos" data-tip="Capas y recursos" aria-expanded={left} onClick={() => toggle('left')}><PanelLeft size={17} strokeWidth={1.75} /></button>}
       {!VIEWER && <div className="tools" role="group" aria-label="Herramientas">
-        {TOOLS.map((t) => (
-          <button key={t.id} className={`tool${tool === t.id ? ' on' : ''}`} title={`${t.label}  ${t.key}`} aria-label={t.label} aria-pressed={tool === t.id} onClick={() => setState({ tool: t.id })}>
-            <t.icon size={18} strokeWidth={1.75} />
-          </button>
+        {TOOL_GROUPS.map((group, g) => (
+          <div className="dock-group" key={g}>
+            {group.map((t) => (
+              <button key={t.id} className={`tool${tool === t.id ? ' on' : ''}`} data-tip={t.label} data-kbd={t.key} aria-label={t.label} aria-pressed={tool === t.id} onClick={() => setState({ tool: t.id })}>
+                <t.icon size={18} strokeWidth={1.75} />
+              </button>
+            ))}
+            {g === 2 && <>
+              <button className="tool" data-tip="Iconos" data-kbd="Mayús+I" aria-label="Iconos" onClick={() => setState({ palette: 'icons' })}><Shapes size={18} strokeWidth={1.75} /></button>
+              <div className="pop-wrap">
+                <button ref={imageBtn} className="tool" data-tip="Imagen desde URL o pegada" data-kbd="Ctrl+V" aria-label="Imagen" aria-expanded={menu === 'image'} onClick={() => pick('image')}>
+                  <ImagePlus size={18} strokeWidth={1.75} />
+                </button>
+                {menu === 'image' && (
+                  <Popover onClose={() => setMenu(null)}>
+                    <ImageUrl onDone={(url) => { addImage(url); setMenu(null) }} onCancel={() => { setMenu(null); imageBtn.current?.focus() }} />
+                  </Popover>
+                )}
+              </div>
+            </>}
+          </div>
         ))}
-        <button className="tool" title="Iconos  Mayús+I" aria-label="Iconos" onClick={() => setState({ palette: 'icons' })}><Shapes size={18} strokeWidth={1.75} /></button>
-        <div className="pop-wrap">
-          <button ref={imageBtn} className="tool" title="Imagen desde URL (o pega una imagen)" aria-label="Imagen" aria-expanded={menu === 'image'} onClick={() => setMenu(menu === 'image' ? null : 'image')}>
-            <ImagePlus size={18} strokeWidth={1.75} />
-          </button>
-          {menu === 'image' && (
-            <Popover onClose={() => setMenu(null)}>
-              <ImageUrl onDone={(url) => { addImage(url); setMenu(null) }} onCancel={() => { setMenu(null); imageBtn.current?.focus() }} />
-            </Popover>
-          )}
-        </div>
-        {!readOnly && <button className="tool prompt-toggle" aria-label="Petición a IA" title="Petición a IA  /" aria-expanded={prompt} onClick={togglePrompt}><MessageSquarePlus size={18} /></button>}
+        {!readOnly && <div className="dock-group">
+          <button className="tool prompt-toggle" aria-label="Petición a IA" data-tip="Pedir a la IA" data-kbd="/" aria-expanded={prompt} onClick={togglePrompt}><MessageSquarePlus size={18} strokeWidth={1.75} /></button>
+        </div>}
       </div>}
 
-      {VIEWER || EMBEDDED ? <EmbedTitle /> : <input className="doc-name" value={name} spellCheck={false} aria-label="Nombre del documento"
-        onChange={(e) => setState((s) => ({ doc: { ...s.doc, name: e.target.value } }))}
-        onBlur={(e) => !e.target.value.trim() && commit({ ...getState().doc, name: 'Sin título' })}
-        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />}
+      {VIEWER || EMBEDDED ? <EmbedTitle /> : <DocName />}
+      {!VIEWER && (
+        <div className="history" role="group" aria-label="Historial">
+          <button className="tool" data-tip="Deshacer" data-kbd="Ctrl+Z" aria-label="Deshacer" disabled={!canUndo} onClick={undo}><Undo2 size={17} strokeWidth={1.75} /></button>
+          <button className="tool" data-tip="Rehacer" data-kbd="Ctrl+Mayús+Z" aria-label="Rehacer" disabled={!canRedo} onClick={redo}><Redo2 size={17} strokeWidth={1.75} /></button>
+        </div>
+      )}
 
       <div className="actions">
-        {!VIEWER && !readOnly && <ModelBar open={menu === 'model'} onToggle={() => setMenu(menu === 'model' ? null : 'model')} onClose={() => setMenu(null)} />}
-        <button className="tool" title="Presentar (diapositivas)  Ctrl+Alt+Intro" aria-label="Presentar" onClick={() => present(0)}><Presentation size={18} strokeWidth={1.75} /></button>
-        <button className="tool" title="Ver en movimiento (la web exportada, con su entrada, sus muelles y sus gestos)" aria-label="Ver en movimiento" onClick={() => previewWeb()}><Play size={18} strokeWidth={1.75} /></button>
-        {!VIEWER && !EMBEDDED && (
-          <div className="pop-wrap">
-            <button className="tool" title="Compartir (enlace de solo lectura)" aria-label="Compartir" onClick={() => setMenu(menu === 'share' ? null : 'share')}><Share2 size={18} strokeWidth={1.75} /></button>
-            {menu === 'share' && <Popover onClose={() => setMenu(null)} right><ShareBox /></Popover>}
-          </div>
-        )}
+        {!VIEWER && !readOnly && <ModelBar open={menu === 'model'} onToggle={() => pick('model')} onClose={() => setMenu(null)} />}
+        {VIEWER && view}
         {!VIEWER && <>
-        <button className="tool" title="Deshacer  Ctrl+Z" aria-label="Deshacer" disabled={!canUndo} onClick={undo}><Undo2 size={18} strokeWidth={1.75} /></button>
-        <button className="tool" title="Rehacer  Ctrl+Shift+Z" aria-label="Rehacer" disabled={!canRedo} onClick={redo}><Redo2 size={18} strokeWidth={1.75} /></button>
-        <button className="tool more" title="Archivo" aria-label="Archivo" aria-expanded={more} onClick={() => setMore(!more)}><Ellipsis size={18} /></button>
-        <div className="file-actions" data-open={more}>
-        <span className="sep" />
-        {!EMBEDDED && <button className="tool" title="Abrir  Ctrl+O" aria-label="Abrir" onClick={openDoc}><FolderOpen size={18} strokeWidth={1.75} /></button>}
-        {!EMBEDDED && <div className="pop-wrap">
-          <button className="tool" title="Copias locales" aria-label="Copias locales" aria-expanded={menu === 'copies'} onClick={() => setMenu(menu === 'copies' ? null : 'copies')}><Files size={18} strokeWidth={1.75} /></button>
-          {menu === 'copies' && <Popover onClose={() => setMenu(null)} right><Copies /></Popover>}
-        </div>}
-        {!EMBEDDED && <button className="tool" title="Guardar  Ctrl+S" aria-label="Guardar" onClick={saveDoc}><Save size={18} strokeWidth={1.75} /></button>}
-        <div className="pop-wrap">
-          <button className="tool" title="Importar" aria-label="Importar" onClick={() => setMenu(menu === 'import' ? null : 'import')}><FileInput size={18} strokeWidth={1.75} /></button>
-          {menu === 'import' && (
-            <Popover onClose={() => setMenu(null)} right>
-              <WebUrl onDone={() => setMenu(null)} />
-              <button className="menu-item" onClick={() => { setMenu(null); importFile() }}>Archivo: SVG, tokens.css o componente .tsx</button>
-            </Popover>
-          )}
-        </div>
-        <div className="pop-wrap">
-          <button className="tool" title="Exportar frame" aria-label="Exportar" onClick={() => setMenu(menu === 'export' ? null : 'export')}><Download size={18} strokeWidth={1.75} /></button>
-          {menu === 'export' && (
-            <Popover onClose={() => setMenu(null)} right>
-              <button className="menu-item" onClick={() => { setMenu(null); exportPng() }}>Frame a PNG<kbd>Ctrl+Shift+E</kbd></button>
-              <button className="menu-item" onClick={() => { setMenu(null); exportHtml() }}>Frame a HTML/CSS</button>
-              <button className="menu-item" onClick={() => { setMenu(null); exportReactZip() }}>Frame a React + Tailwind (.zip)</button>
-              <button className="menu-item" onClick={() => { setMenu(null); exportPdf() }}>Página a PDF (un frame por hoja)</button>
-            </Popover>
-          )}
-        </div>
-        {EMBEDDED && <EmbedActions />}
+        <button className="tool more" data-tip="Archivo y compartir" aria-label="Archivo" aria-expanded={more} aria-controls="file-actions" onClick={() => setMore(!more)}><Ellipsis size={18} /></button>
+        <div className="file-actions" id="file-actions" data-open={more} onClick={(e) => (e.target as Element).closest('[data-close]') && setMore(false)}>
+          {more && !EMBEDDED && <label className="sheet-name"><span>Nombre</span><DocName /></label>}
+          {!readOnly && <div className="bar-group" role="group" aria-label="IA">
+            <Resta />
+          </div>}
+          <div className="bar-group" role="group" aria-label="Ver">{view}</div>
+          <div className="bar-group" role="group" aria-label="Archivo">
+            {!EMBEDDED && <button className="tool" data-tip="Abrir" data-kbd="Ctrl+O" data-close aria-label="Abrir" onClick={openDoc}><FolderOpen size={17} strokeWidth={1.75} /><span className="tool-label">Abrir</span></button>}
+            {!EMBEDDED && <div className="pop-wrap">
+              <button className="tool" data-tip="Copias locales" aria-label="Copias locales" aria-expanded={menu === 'copies'} onClick={() => pick('copies')}><Files size={17} strokeWidth={1.75} /><span className="tool-label">Copias locales</span></button>
+              {menu === 'copies' && <Popover onClose={() => setMenu(null)} right><Copies /></Popover>}
+            </div>}
+            {!EMBEDDED && <button className="tool" data-tip="Guardar archivo" data-kbd="Ctrl+S" data-close aria-label="Guardar" onClick={saveDoc}><Save size={17} strokeWidth={1.75} /><span className="tool-label">Guardar</span></button>}
+            <div className="pop-wrap">
+              <button className="tool" data-tip="Importar web o archivo" aria-label="Importar" aria-expanded={menu === 'import'} onClick={() => pick('import')}><FileInput size={17} strokeWidth={1.75} /><span className="tool-label">Importar</span></button>
+              {menu === 'import' && (
+                <Popover onClose={() => setMenu(null)} right>
+                  <WebUrl onDone={() => setMenu(null)} />
+                  <button className="menu-item" data-close onClick={() => { setMenu(null); importFile() }}>Archivo: SVG, tokens.css o componente .tsx</button>
+                </Popover>
+              )}
+            </div>
+          </div>
+          <div className="bar-group main-actions" role="group" aria-label="Exportar y compartir">
+            <div className="pop-wrap">
+              <button className="tool labeled" data-tip="Exportar frame" aria-label="Exportar" aria-expanded={menu === 'export'} onClick={() => pick('export')}><Download size={16} strokeWidth={1.75} /><span className="tool-label">Exportar</span></button>
+              {menu === 'export' && (
+                <Popover onClose={() => setMenu(null)} right>
+                  <button className="menu-item" data-close onClick={() => { setMenu(null); exportPng() }}>Frame a PNG<kbd>Ctrl+Shift+E</kbd></button>
+                  <button className="menu-item" data-close onClick={() => { setMenu(null); exportHtml() }}>Frame a HTML/CSS</button>
+                  <button className="menu-item" data-close onClick={() => { setMenu(null); exportReactZip() }}>Frame a React + Tailwind (.zip)</button>
+                  <button className="menu-item" data-close onClick={() => { setMenu(null); exportPdf() }}>Página a PDF (un frame por hoja)</button>
+                </Popover>
+              )}
+            </div>
+            {!EMBEDDED && (
+              <div className="pop-wrap">
+                <button className="share-btn" data-tip="Enlace de solo lectura" aria-label="Compartir" aria-expanded={menu === 'share'} onClick={() => pick('share')}><Share2 size={15} strokeWidth={2} /><span className="tool-label">Compartir</span></button>
+                {menu === 'share' && <Popover onClose={() => setMenu(null)} right><ShareBox /></Popover>}
+              </div>
+            )}
+            {EMBEDDED && <EmbedActions />}
+          </div>
         </div>
         </>}
       </div>
-      {!VIEWER && <button className="tool panel-toggle" data-side="right" aria-label="Diseño y chat" title="Diseño y chat" aria-expanded={right} onClick={() => toggle('right')}><PanelRight size={17} /></button>}
+      {!VIEWER && <button className="tool panel-toggle" data-side="right" aria-label="Diseño y chat" data-tip="Diseño y chat" aria-expanded={right} onClick={() => toggle('right')}><PanelRight size={17} strokeWidth={1.75} /></button>}
       {VIEWER && !EMBEDDED && viewerReady && (
         <button className="btn primary edit-copy" onClick={editCopy} title="Crear una copia editable en este navegador">
           <Copy size={15} aria-hidden />Editar una copia
         </button>
       )}
+      <Tips />
     </header>
+  )
+}
+
+/** Nombre del documento: parece un título y se edita en su sitio (Intro o Esc para terminar). */
+function DocName() {
+  const name = useStore((s) => s.doc.name)
+  return (
+    <span className="doc-title">
+      <input className="doc-name" value={name} spellCheck={false} aria-label="Nombre del documento" size={Math.max(8, Math.min(40, name.length + 1))}
+        onChange={(e) => setState((s) => ({ doc: { ...s.doc, name: e.target.value } }))}
+        onBlur={(e) => !e.target.value.trim() && commit({ ...getState().doc, name: 'Sin título' })}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && e.currentTarget.blur()} />
+      <Pencil size={12} strokeWidth={2} className="doc-edit" aria-hidden />
+    </span>
+  )
+}
+
+type Tip = { text: string; kbd: string; x: number; top: number; bottom: number }
+
+/** Etiqueta con su atajo para cualquier control con data-tip: tras una pausa con el puntero o al momento con el teclado.
+ * Una vez vista, la siguiente sale sin espera mientras se recorre la barra. */
+function Tips() {
+  const [tip, setTip] = useState<Tip | null>(null)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    let timer = 0
+    let shownAt = 0
+    let current: HTMLElement | null = null
+    const hide = () => {
+      clearTimeout(timer)
+      if (current) shownAt = performance.now()
+      current = null
+      setTip(null)
+    }
+    const show = (el: HTMLElement) => {
+      if (el.getAttribute('aria-expanded') === 'true' || !el.isConnected) return
+      const r = el.getBoundingClientRect()
+      setTip({ text: el.dataset.tip ?? '', kbd: el.dataset.kbd ?? '', x: r.left + r.width / 2, top: r.top, bottom: r.bottom })
+    }
+    const target = (e: Event) => (e.target instanceof Element ? e.target.closest<HTMLElement>('[data-tip]') : null)
+    const over = (e: PointerEvent) => {
+      const el = target(e)
+      if (el === current) return
+      hide()
+      if (!el || e.pointerType === 'touch') return
+      current = el
+      const warm = performance.now() - shownAt < 700
+      timer = window.setTimeout(() => show(el), warm ? 0 : 480)
+    }
+    const focus = (e: FocusEvent) => {
+      const el = target(e)
+      if (!el || !el.matches(':focus-visible')) return
+      clearTimeout(timer)
+      current = el
+      show(el)
+    }
+    const out = (e: PointerEvent | FocusEvent) => {
+      if (current && !(e.relatedTarget instanceof Node && current.contains(e.relatedTarget))) hide()
+    }
+    const key = (e: KeyboardEvent) => e.key !== 'Tab' && e.key !== 'Shift' && hide()
+    document.addEventListener('pointerover', over)
+    document.addEventListener('pointerout', out)
+    document.addEventListener('focusin', focus)
+    document.addEventListener('focusout', out)
+    document.addEventListener('pointerdown', hide, true)
+    document.addEventListener('keydown', key, true)
+    document.addEventListener('wheel', hide, { capture: true, passive: true })
+    window.addEventListener('blur', hide)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('pointerover', over)
+      document.removeEventListener('pointerout', out)
+      document.removeEventListener('focusin', focus)
+      document.removeEventListener('focusout', out)
+      document.removeEventListener('pointerdown', hide, true)
+      document.removeEventListener('keydown', key, true)
+      document.removeEventListener('wheel', hide, true)
+      window.removeEventListener('blur', hide)
+    }
+  }, [])
+  // Debajo del control salvo en la mitad inferior (dock), y siempre dentro de la ventana.
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || !tip) return
+    const w = el.offsetWidth
+    const h = el.offsetHeight
+    const below = tip.bottom + 8 + h < innerHeight && tip.top < innerHeight / 2
+    el.style.left = `${Math.round(Math.max(6, Math.min(innerWidth - w - 6, tip.x - w / 2)))}px`
+    el.style.top = `${Math.round(below ? tip.bottom + 8 : tip.top - 8 - h)}px`
+  }, [tip])
+  if (!tip) return null
+  return (
+    <div ref={ref} className="tip" aria-hidden>
+      <span>{tip.text}</span>{tip.kbd && <kbd>{tip.kbd}</kbd>}
+    </div>
   )
 }
 
@@ -159,12 +291,10 @@ const SISTEMAS = [
   { id: 'cerrado', nombre: 'Sistema cerrado', ayuda: 'Solo con las variables, letras, colores y radios que ya tiene el documento' },
 ] as const
 
-/** Modelo de la IA (los que trae el .env del servidor), sistema cerrado o libre y la pasada de resta. */
+/** Modelo de la IA (los que trae el .env del servidor) y sistema cerrado o libre. */
 function ModelBar({ open, onToggle, onClose }: { open: boolean; onToggle: () => void; onClose: () => void }) {
   const model = useStore((s) => s.aiModel)
   const sistema = useStore((s) => s.aiSistema)
-  const busy = useStore((s) => s.aiBusy)
-  const empty = useStore((s) => !s.doc.root.length)
   const [provs, setProvs] = useState<ProvPublico[]>([])
   useEffect(() => { proveedores.then(setProvs) }, [])
   const todos = provs.flatMap((p) => p.modelos)
@@ -174,7 +304,7 @@ function ModelBar({ open, onToggle, onClose }: { open: boolean; onToggle: () => 
   return (
     <>
       <div className="pop-wrap">
-        <button className={`model-btn${sistema === 'cerrado' ? ' on' : ''}`} onClick={onToggle} aria-haspopup="dialog" aria-expanded={open} aria-label={`Modelo ${cur || 'por defecto'}, ${sistema === 'cerrado' ? 'sistema cerrado' : 'libre'}`} title="Modelo de la IA y sistema de diseño">
+        <button className={`model-btn${sistema === 'cerrado' ? ' on' : ''}`} onClick={onToggle} aria-haspopup="dialog" aria-expanded={open} aria-label={`Modelo ${cur || 'por defecto'}, ${sistema === 'cerrado' ? 'sistema cerrado' : 'libre'}`} data-tip="Modelo de la IA y sistema de diseño">
           <Cpu size={16} strokeWidth={1.75} /><span className="model-name">{cur || 'IA'}</span><span className="model-sys">{sistema === 'cerrado' ? 'Cerrado' : 'Libre'}</span>
         </button>
         {open && (
@@ -199,10 +329,17 @@ function ModelBar({ open, onToggle, onClose }: { open: boolean; onToggle: () => 
           </Popover>
         )}
       </div>
-      <button className="tool" title="Pasada de resta: quita sobrediseño (cristal, sombras, adornos, cajas de más) sin añadir nada" aria-label="Pasada de resta" disabled={busy || empty}
-        onClick={() => runAI('Pasada de resta: quita lo que sobra', { resta: true })}><Eraser size={18} strokeWidth={1.75} /></button>
-      <span className="sep" />
     </>
+  )
+}
+
+/** Pasada de resta: quita sobrediseño sin añadir nada. */
+function Resta() {
+  const busy = useStore((s) => s.aiBusy)
+  const empty = useStore((s) => !s.doc.root.length)
+  return (
+    <button className="tool" data-tip="Pasada de resta: quita sobrediseño (cristal, sombras, adornos, cajas de más) sin añadir nada" data-close aria-label="Pasada de resta" disabled={busy || empty}
+      onClick={() => runAI('Pasada de resta: quita lo que sobra', { resta: true })}><Eraser size={17} strokeWidth={1.75} /><span className="tool-label">Pasada de resta</span></button>
   )
 }
 
@@ -334,9 +471,9 @@ function EmbedActions() {
     <>
       <span className="sep" />
       {!e.readOnly && (
-        <button className="btn primary embed-save" disabled={!e.dirty || busy || e.status === 'saving'} onClick={embedSave} title="Guardar  Ctrl+S">Guardar</button>
+        <button className="btn primary embed-save" disabled={!e.dirty || busy || e.status === 'saving'} onClick={embedSave} data-tip="Guardar" data-kbd="Ctrl+S">Guardar</button>
       )}
-      <button className="tool" title="Cerrar" aria-label="Cerrar" onClick={embedClose}><X size={18} strokeWidth={1.75} /></button>
+      <button className="tool" data-tip="Cerrar" data-close aria-label="Cerrar" onClick={embedClose}><X size={18} strokeWidth={1.75} /><span className="tool-label">Cerrar</span></button>
     </>
   )
 }

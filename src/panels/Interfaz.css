@@ -1,0 +1,233 @@
+/* Interfaz del editor (#444): barra, dock, pestañas, capas, inspector y vista.
+   Se carga después de styles.css. Grafito con un solo acento: el azul de Trazo. */
+.app {
+  --hover: #ffffff0d;
+  --press: #ffffff17;
+  --sel: #2456f540;
+  --sel-soft: #2456f512;
+  --accent-text: #a9bfff;
+  --float: #18191d;
+  --float-line: #ffffff1a;
+  --ctl: 28px;
+}
+
+/* Barra superior: identidad y documento a la izquierda, acciones agrupadas a la derecha. */
+.app:not(.viewer) .topbar { display: flex; align-items: center; gap: 2px; padding: 0 8px 0 10px; }
+.app:not(.viewer) .brand { flex: none; padding: 0 8px 0 2px; }
+.topbar .tool { width: 32px; height: 32px; border-radius: 6px; color: var(--dim); }
+.topbar .tool:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.topbar .tool:active:not(:disabled) { background: var(--press); }
+.topbar .panel-toggle[aria-expanded=true] { background: var(--hover); color: var(--text); }
+.topbar .panel-toggle[data-side=right] { margin-left: 6px; }
+.topbar :focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+
+.doc-title { position: relative; display: flex; align-items: center; flex: 0 1 auto; min-width: 0; margin-left: 4px; }
+.app:not(.viewer) .topbar .doc-title .doc-name {
+  display: block; justify-self: auto; width: auto; min-width: 7ch; max-width: 100%; height: 30px;
+  padding: 0 26px 0 8px; border: 1px solid transparent; border-radius: 6px; background: transparent;
+  font-weight: 550; letter-spacing: -0.005em; text-align: left; text-overflow: ellipsis;
+}
+@supports (field-sizing: content) {
+  .app .doc-title .doc-name { field-sizing: content; max-width: min(420px, 100%); }
+}
+.app .doc-title .doc-name:hover { background: var(--hover); border-color: transparent; }
+.app .doc-title .doc-name:focus { background: var(--bg); border-color: var(--accent); outline: none; text-overflow: clip; }
+.doc-edit { position: absolute; right: 9px; color: var(--dim); opacity: 0; pointer-events: none; transition: opacity .12s; }
+.doc-title:hover .doc-edit, .doc-name:focus + .doc-edit { opacity: 1; }
+
+.history { flex: none; display: flex; align-items: center; gap: 2px; }
+.history::before, .bar-group + .bar-group::before { content: ''; flex: none; width: 1px; height: 18px; margin: 0 6px; background: var(--line-2); }
+
+.app:not(.viewer) .topbar .actions { flex: none; margin-left: auto; gap: 2px; min-width: 0; overflow: visible; }
+.file-actions, .bar-group { display: flex; align-items: center; gap: 2px; }
+.file-actions .tool-label, .sheet-name { display: none; }
+.topbar .tool.labeled { display: flex; align-items: center; gap: 7px; width: auto; padding: 0 10px 0 9px; color: var(--text); }
+.topbar .tool.labeled .tool-label, .share-btn .tool-label { display: inline; }
+.share-btn { display: flex; align-items: center; gap: 7px; height: 30px; margin-left: 4px; padding: 0 12px 0 10px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; font-weight: 550; white-space: nowrap; }
+.share-btn:hover { background: #3767ff; }
+.share-btn[aria-expanded=true] { background: #1c47d6; }
+.topbar .share-btn:focus-visible { outline: 2px solid #b6caff; outline-offset: 1px; }
+
+/* Modelo de la IA: texto llano, sin cápsula. */
+.topbar .model-btn { height: 32px; gap: 7px; padding: 0 9px; border: 0; border-radius: 6px; color: var(--dim); }
+.topbar .model-btn:hover, .topbar .model-btn[aria-expanded=true] { background: var(--hover); color: var(--text); }
+.model-btn .model-name { color: var(--text); }
+.topbar .model-sys { padding: 0; border: 0; border-radius: 0; color: var(--dim); font-size: 13px; }
+.topbar .model-sys::before { content: '·'; margin-right: 7px; color: var(--faint); }
+.topbar .model-btn.on .model-sys { color: var(--accent-text); }
+
+/* Menús: misma caja en barra, dock y vista. */
+.app .popover { padding: 4px; border-color: var(--float-line); border-radius: 10px; background: #1c1d22; box-shadow: 0 14px 36px #000a; }
+.app .menu-item { min-height: 32px; border-radius: 6px; }
+.app .menu-item:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.app .pop-head { color: var(--dim); }
+
+@media (min-width: 721px) {
+  .app:not(.viewer) .topbar .actions .popover { position: absolute; top: calc(100% + 8px); left: auto; right: 0; width: auto; max-height: min(72dvh, 560px); overflow: auto; }
+}
+@media (max-width: 1180px) {
+  .topbar .tool.labeled { width: 32px; padding: 0; justify-content: center; }
+  .topbar .tool.labeled .tool-label { display: none; }
+}
+@media (max-width: 900px) {
+  .share-btn { width: 32px; padding: 0; justify-content: center; }
+  .share-btn .tool-label { display: none; }
+  .app:not(.viewer) .brand span { display: none; }
+}
+
+/* Móvil: barra corta y el resto en una hoja con nombres y atajos. */
+@media (max-width: 720px) {
+  .app:not(.viewer) .topbar { gap: 2px; padding: 0 4px 0 8px; }
+  .app:not(.viewer) .topbar > .doc-title { display: none; }
+  .app:not(.viewer) .topbar .tool, .app:not(.viewer) .topbar .model-btn { width: min(44px, calc((100vw - 44px) / 7)); height: 44px; padding: 0; justify-content: center; }
+  .history::before { margin: 0 2px; }
+  .topbar .panel-toggle[data-side=right] { margin-left: 0; }
+  .app:not(.viewer) .topbar .file-actions {
+    position: fixed; top: 52px; right: 6px; left: auto; z-index: 35;
+    flex-direction: column; align-items: stretch; gap: 0;
+    width: min(300px, calc(100vw - 12px)); max-height: calc(100dvh - 64px); overflow: auto;
+    padding: 6px; background: #1c1d22; border: 1px solid var(--float-line); border-radius: 12px; box-shadow: 0 16px 40px #000b;
+  }
+  .app:not(.viewer) .topbar .file-actions[data-open=false] { display: none; }
+  .file-actions .bar-group { flex-direction: column; align-items: stretch; gap: 0; }
+  .file-actions .bar-group + .bar-group::before { width: auto; height: 1px; margin: 6px 6px; }
+  .app:not(.viewer) .topbar .file-actions .tool, .app:not(.viewer) .topbar .file-actions .share-btn {
+    display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; height: 44px; margin: 0; padding: 0 12px; color: var(--text); font-weight: 400;
+  }
+  .file-actions .tool-label, .topbar .file-actions .tool.labeled .tool-label, .file-actions .share-btn .tool-label { display: inline; }
+  .file-actions [data-kbd]::after { content: attr(data-kbd); margin-left: auto; font: 11px var(--mono); color: var(--dim); }
+  .app:not(.viewer) .topbar .file-actions .share-btn { margin-top: 4px; background: var(--accent); color: #fff; font-weight: 550; }
+  .file-actions .pop-wrap { position: static; }
+  .file-actions .sep { display: none; }
+  .app:not(.viewer) .topbar .file-actions .embed-save { display: flex; align-items: center; width: 100%; height: 44px; margin: 4px 0 0; padding: 0 12px; font-weight: 550; }
+  .sheet-name { display: flex; flex-direction: column; gap: 4px; padding: 4px 6px 10px; margin-bottom: 4px; border-bottom: 1px solid var(--line-2); color: var(--dim); font-size: 12px; }
+  .sheet-name .doc-title { margin: 0; }
+  .app .sheet-name .doc-title .doc-name { display: block; width: 100%; max-width: none; height: 40px; padding: 0 30px 0 10px; background: var(--bg); border-color: var(--line-2); color: var(--text); font-size: 14px; }
+  .sheet-name .doc-edit { opacity: 1; }
+  .app:not(.viewer) .topbar .file-actions .popover { position: fixed; top: 52px; left: 6px; right: 6px; width: auto; max-height: calc(100dvh - 64px); overflow: auto; z-index: 2; }
+}
+
+/* Etiquetas con atajo. */
+.tip { position: fixed; left: -999px; top: -999px; z-index: 300; display: flex; align-items: center; gap: 8px; max-width: 300px; padding: 5px 8px; border: 1px solid var(--float-line); border-radius: 6px; background: #26282e; color: var(--text); font-size: 12px; line-height: 16px; box-shadow: 0 8px 20px #0009; pointer-events: none; animation: tip-in .12s ease-out; }
+.tip kbd { flex: none; padding: 0 5px; border-radius: 4px; background: #ffffff12; color: var(--dim); font: 11px/16px var(--mono); }
+@keyframes tip-in { from { opacity: 0; } }
+
+/* Dock de herramientas: grupos con separadores finos. */
+.app:not(.viewer) .tools { gap: 0; padding: 4px; border-color: var(--float-line); border-radius: 12px; background: var(--float); box-shadow: 0 10px 28px #0007, inset 0 1px #ffffff08; }
+.dock-group { display: flex; align-items: center; gap: 2px; }
+.dock-group + .dock-group::before { content: ''; flex: none; width: 1px; height: 20px; margin: 0 5px; background: #ffffff17; }
+.app:not(.viewer) .tools .tool { width: 36px; height: 36px; border-radius: 8px; color: #c3c6ce; }
+.app:not(.viewer) .tools .tool:hover:not(.on, :disabled) { background: var(--hover); color: var(--text); }
+.app:not(.viewer) .tools .tool.on { background: var(--accent); color: #fff; }
+.tools .tool:focus-visible { outline: 2px solid #b6caff; outline-offset: -1px; }
+@media (max-width: 760px) {
+  .dock-group + .dock-group::before { margin: 0 2px; }
+  .app:not(.viewer) .tools .tool { width: min(44px, calc((100vw - 64px) / 10)); height: 44px; }
+}
+
+/* Pestañas de los paneles. */
+.app .tabs { height: 40px; align-items: center; gap: 2px; padding: 0 8px; }
+.app .tabs button { height: 28px; padding: 0 9px; border-radius: 6px; color: var(--dim); font-size: 12.5px; font-weight: 550; box-shadow: none; }
+.app .tabs button:hover { background: var(--hover); color: var(--text); }
+.app .tabs button.on { background: #ffffff12; color: var(--text); box-shadow: none; }
+.app .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* Vista: mismo lenguaje que el dock. */
+.app .view-nav { padding: 3px; border-color: var(--float-line); border-radius: 12px; background: var(--float); box-shadow: 0 8px 24px #0006; }
+.app .view-btn, .app .view-frame, .app .view-zoom { height: 30px; border-radius: 8px; }
+.app .view-frames { border-right-color: var(--float-line); }
+.app .view-zoom { color: var(--text); font-size: 12.5px; }
+@media (pointer: coarse) {
+  .app .view-btn, .app .view-frame, .app .view-zoom { height: 40px; }
+}
+
+/* Lienzo: los puntos encogen al alejarse y desaparecen antes de competir con la obra. */
+.app .canvas { background-image: radial-gradient(circle, #ffffff21 0, #ffffff21 min(0.9px, 5%), transparent min(1.4px, 8%)); }
+
+/* Capas: filas densas, selección clara y lo que va dentro de ella teñido. */
+.app .layer { height: 28px; margin: 0 6px; border-radius: 6px; }
+.app .layer:hover, .app .layer.hover { background: var(--hover); }
+.app .layer.in-sel { background: var(--sel-soft); border-radius: 0; }
+.app .layer.on:has(+ .layer.in-sel) { border-radius: 6px 6px 0 0; }
+.app .layer.in-sel:not(:has(+ .layer.in-sel)) { border-radius: 0 0 6px 6px; }
+.app .layer.in-sel:hover, .app .layer.in-sel.hover { background: #2456f526; }
+.app .layer.on { background: var(--sel); color: #fff; }
+.app .layer.on.hover { background: #2456f552; }
+.app .layer.on .layer-icon { color: var(--accent-text); }
+.app .layer.in-sel .layer-icon { color: #8c9ccc; }
+.app .layer.agent { background: var(--accent); color: #fff; }
+.app .layer .eye { color: var(--dim); }
+.app .layer:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.app .layer-search { height: 30px; margin: 8px 8px 4px; border-radius: 6px; background: #1a1b20; color: var(--dim); }
+.app .layer-search:hover { border-color: var(--line-2); }
+.app .layer-search:focus-within { border-color: var(--accent); }
+.app .layer-search input::placeholder { color: #80858f; }
+.app .pages { padding: 4px 0 6px; }
+.app .pages-head { height: 30px; padding: 0 8px 0 14px; color: var(--dim); font-weight: 500; }
+.app .page-row { height: 28px; margin: 0 6px; padding: 0 4px 0 8px; border-radius: 6px; color: var(--dim); }
+.app .page-row:hover { background: var(--hover); color: var(--text); }
+.app .page-row.on { background: var(--hover); color: var(--text); font-weight: 550; }
+.app .page-row:focus-within .icon-btn { opacity: 1; }
+
+/* Inspector: identidad de la selección fija arriba; cada propiedad se añade, se quita o se pliega en su cabecera. */
+.app .props { display: flex; flex-direction: column; }
+.sel-head { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 8px; padding: 10px 12px 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.sel-icon { color: var(--accent-text); margin-left: 2px; }
+.sel-name { min-width: 0; height: 28px; margin-left: -6px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; font-weight: 600; line-height: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; outline: none; }
+input.sel-name:hover { background: var(--hover); }
+input.sel-name:focus { background: var(--bg); border-color: var(--accent); text-overflow: clip; }
+.app .sel-head .align-row { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 0; padding: 0; margin: 0 -4px; border: 0; }
+.align-group { display: flex; gap: 0; }
+.align-group + .align-group::before { content: ''; align-self: center; width: 1px; height: 16px; margin: 0 2px; background: var(--line-2); }
+.app .props .icon-btn { width: 28px; height: 28px; border-radius: 6px; color: var(--dim); }
+.app .props .icon-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.app .props .icon-btn:disabled { opacity: .3; }
+
+.app .props .section { gap: 8px; padding: 8px 12px 12px; border-bottom: 1px solid var(--line); }
+.app .props .section.geometry { padding-top: 12px; }
+.app .props .section.empty, .app .props .section.folded { padding-bottom: 8px; }
+.section-head { display: flex; align-items: center; gap: 4px; min-height: 28px; margin: 0 -6px; }
+.app .props .section-title { margin: 0; padding: 0 6px; color: var(--text); font-size: 12px; font-weight: 600; letter-spacing: 0; }
+.section.empty .section-title { color: var(--dim); font-weight: 500; }
+.section-toggle { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; text-align: left; }
+.section-toggle:hover { background: var(--hover); }
+.section-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.section.folded .section-title { color: var(--dim); font-weight: 500; }
+.section-sum { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex: 1; min-width: 0; padding-right: 6px; overflow: hidden; color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.section-sum span { overflow: hidden; text-overflow: ellipsis; }
+.section-sum span + span { color: var(--dim); }
+.sum-swatch { flex: none; width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px #ffffff2e; }
+.app .props .section-act { margin-left: auto; }
+.section-body { display: flex; flex-direction: column; gap: 8px; }
+
+.app .props .grid2 { gap: 6px 8px; }
+.app .props .field, .app .props .color-field, .app .props .text-in, .app .props .select { height: var(--ctl); border: 1px solid transparent; border-radius: 6px; background: #1a1b20; }
+.app .props .field:hover, .app .props .color-field:hover, .app .props .text-in:hover, .app .props .select:hover { border-color: var(--line-2); }
+.app .props .field:focus-within, .app .props .color-field:focus-within, .app .props .text-in:focus, .app .props .select:focus { border-color: var(--accent); }
+.app .props .field > span { min-width: 30px; padding: 0 4px 0 8px; color: var(--dim); font-size: 12px; }
+.app .props .field > span.scrub:hover { color: var(--text); }
+.app .props .field input, .app .props .field select { font-size: 12.5px; }
+.app .props .seg { height: var(--ctl); padding: 2px; gap: 2px; border-radius: 6px; background: #1a1b20; }
+.app .props .seg.two { grid-template-columns: repeat(2, 1fr); }
+.app .props .seg button { height: 22px; border-radius: 4px; }
+.app .props .seg button:hover:not(.on) { color: var(--text); }
+.app .props .seg button.on { background: #ffffff17; color: var(--text); }
+.app .props .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.app .props .check { min-height: 24px; font-size: 12.5px; }
+.app .props .btn { height: var(--ctl); border-radius: 6px; font-size: 12.5px; }
+.app .props .btn.ghost { border-color: var(--line-2); }
+.app .props .btn.ghost:hover:not(:disabled) { background: var(--hover); border-color: var(--faint); }
+.app .props .fill-row > select { height: var(--ctl); border-radius: 6px; background: #1a1b20; border-color: transparent; }
+.app .props .comp-info { margin: 0; }
+
+/* Selección en el lienzo. */
+.app .frame-title { font-size: 11.5px; color: #8b909b; }
+.app .frame-title.on { color: var(--accent-text); }
+.app .frame-title:hover { color: var(--text); }
+.app .handle { width: 8px; height: 8px; margin: -4px 0 0 -4px; border: 1px solid var(--accent); border-radius: 2px; box-shadow: 0 0 0 1px #0000001f; }
+.app .handle.rot { width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; }
+.app .size-tag { padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 500; }
+.app .overlay-btn { height: 22px; border-color: var(--float-line); border-radius: 6px; background: var(--float); }
+
+/* Sin radio la fila de voltear ocupa el ancho y no deja media celda vacía. */
+.app .geometry .grid2 > .span { grid-column: 1 / -1; }

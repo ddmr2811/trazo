@@ -1,0 +1,134 @@
+// Tras pnpm run build, ejecutar con node tests/editor-inspector.mjs. Inspector, atajos de la barra y hoja móvil (#444).
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { preview } from 'vite'
+import { applyOp, emptyDoc } from '../src/doc.ts'
+
+let doc = { ...emptyDoc(), name: 'Pulso' }
+const create = (id, type, props) => (doc = applyOp(doc, { op: 'create', id, type, props }))
+create('portada', 'frame', { name: 'Portada', x: 0, y: 0, w: 1440, h: 864, fill: '#2456f5' })
+create('onda', 'rect', { name: 'Onda', parent: 'portada', x: 348, y: 132, w: 400, h: 300, fill: '#f4f1ea' })
+create('titulo', 'text', { name: 'Título', parent: 'portada', x: 40, y: 40, w: 300, h: 60, text: 'PULSO' })
+
+const browser = await chromium.launch()
+const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
+const url = server.resolvedUrls.local[0] + '?debug'
+const errores = []
+
+async function open({ width = 1440, height = 900 } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height } })
+  const p = await ctx.newPage()
+  p.setDefaultTimeout(4000)
+  p.on('pageerror', (e) => errores.push(e.message))
+  await p.route('**/api/**', (r) => r.fulfill({ json: r.request().url().includes('/api/health') ? { proveedores: [] } : [] }))
+  await p.goto(url)
+  await p.evaluate((d) => { localStorage.setItem('trazo.doc', d); localStorage.removeItem('trazo.inspector.plegadas') }, JSON.stringify(doc))
+  await p.reload()
+  await p.locator('.world [data-node]').first().waitFor()
+  return p
+}
+const select = (p, id) => p.evaluate((i) => window.__trazo.setState({ selection: [i] }), id)
+const node = (p, id) => p.evaluate(async (i) => (await window.__trazo.getState()).doc.nodes[i], id)
+const sel = (p) => p.evaluate(async () => (await window.__trazo.getState()).selection)
+const btn = (p, name) => p.getByRole('button', { name, exact: true })
+const section = (p, name) => p.locator('.props section', { has: p.locator('.section-title', { hasText: new RegExp(`^${name}$`) }) })
+
+try {
+  // 1 · Plegar una sección: aria-expanded, resumen con sus valores y persistencia tras recargar.
+  {
+    const p = await open()
+    await select(p, 'titulo')
+    const texto = section(p, 'Texto')
+    const toggle = texto.locator('.section-toggle')
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+    assert.ok(await texto.getByRole('combobox', { name: 'Fuente' }).isVisible(), 'Campos visibles desplegada')
+    await toggle.click()
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+    assert.equal(await texto.getByRole('combobox', { name: 'Fuente' }).count(), 0, 'Plegada no deja campos')
+    assert.match(await texto.locator('.section-sum').innerText(), /·/, 'Resumen de valores plegada')
+    await p.reload()
+    await p.locator('.world [data-node]').first().waitFor()
+    await select(p, 'titulo')
+    assert.equal(await section(p, 'Texto').locator('.section-toggle').getAttribute('aria-expanded'), 'false', 'Plegado recordado')
+    await section(p, 'Texto').locator('.section-toggle').press('Enter')
+    assert.equal(await section(p, 'Texto').locator('.section-toggle').getAttribute('aria-expanded'), 'true', 'Se despliega con teclado')
+    assert.deepEqual(await sel(p), ['titulo'], 'Intro sobre la cabecera no cambia la selección')
+    await p.context().close()
+    console.log('Sección plegable OK')
+  }
+
+  // 2 · Acciones +/− de cabecera y nombre de la capa.
+  {
+    const p = await open()
+    await select(p, 'onda')
+    await btn(p, 'Añadir sombra').click()
+    assert.ok((await node(p, 'onda')).shadow, 'Sombra añadida')
+    await btn(p, 'Quitar sombra').click()
+    assert.ok(!(await node(p, 'onda')).shadow, 'Sombra quitada')
+    await btn(p, 'Añadir borde').click()
+    assert.equal((await node(p, 'onda')).strokeWidth, 1, 'Borde de 1 px')
+    await btn(p, 'Quitar borde').click()
+    assert.equal((await node(p, 'onda')).strokeWidth, 0, 'Borde quitado')
+    const nombre = p.getByRole('textbox', { name: 'Nombre de la capa' })
+    await nombre.fill('Onda grande')
+    await nombre.press('Enter')
+    assert.equal((await node(p, 'onda')).name, 'Onda grande', 'Renombrar con Intro')
+    await nombre.fill('Descartado')
+    await nombre.press('Escape')
+    assert.equal((await node(p, 'onda')).name, 'Onda grande', 'Esc no guarda')
+    assert.equal(await nombre.inputValue(), 'Onda grande', 'Esc restaura el campo')
+    assert.deepEqual(await sel(p), ['onda'], 'Esc en el nombre no suelta la selección')
+    await p.context().close()
+    console.log('Acciones de sección y nombre OK')
+  }
+
+  // 3 · Intro sobre un botón con un frame seleccionado no baja a sus hijos; el foco con teclado enseña el atajo.
+  {
+    const p = await open()
+    await select(p, 'portada')
+    const alinear = btn(p, 'Alinear a la izquierda')
+    await p.keyboard.press('Shift')
+    await alinear.focus()
+    const tip = p.locator('.tip')
+    await tip.waitFor()
+    assert.match(await tip.innerText(), /Alinear a la izquierda/)
+    assert.ok(await tip.locator('kbd').count(), 'El tooltip enseña el atajo')
+    await alinear.press('Enter')
+    assert.deepEqual(await sel(p), ['portada'], 'Intro pulsa el botón sin seleccionar los hijos')
+    await btn(p, 'Voltear en horizontal').focus()
+    assert.match(await tip.innerText(), /Voltear en horizontal\s*Mayús\+H/)
+    await p.keyboard.press('Escape')
+    assert.equal(await tip.count(), 0, 'Una tecla oculta el tooltip')
+    await p.context().close()
+    console.log('Intro en botones y tooltips de teclado OK')
+  }
+
+  // 4 · Móvil: la hoja de Archivo conserva exportar, compartir y el nombre del documento.
+  {
+    const p = await open({ width: 390, height: 844 })
+    assert.equal(await p.getByLabel('Nombre del documento').count(), 1, 'Un solo campo de nombre con la hoja cerrada')
+    await btn(p, 'Archivo').click()
+    for (const name of ['Exportar', 'Compartir', 'Abrir', 'Guardar', 'Copias locales', 'Presentar']) {
+      const b = btn(p, name)
+      assert.ok(await b.isVisible(), `${name} visible en la hoja`)
+      assert.ok((await b.boundingBox()).height >= 44, `${name} con 44 px táctiles`)
+    }
+    const nombre = p.getByRole('textbox', { name: 'Nombre del documento' })
+    await nombre.fill('Pulso móvil')
+    await nombre.press('Enter')
+    assert.equal((await p.evaluate(async () => (await window.__trazo.getState()).doc.name)), 'Pulso móvil')
+    await p.keyboard.press('Escape')
+    assert.ok(await btn(p, 'Exportar').isHidden(), 'Esc cierra la hoja')
+    await btn(p, 'Archivo').click()
+    await p.setViewportSize({ width: 1280, height: 844 })
+    await p.waitForTimeout(100)
+    assert.equal(await p.getByLabel('Nombre del documento').count(), 1, 'Al ensanchar no quedan dos campos de nombre')
+    await p.context().close()
+    console.log('Hoja móvil OK')
+  }
+
+  assert.deepEqual(errores, [], 'Sin errores de página')
+} finally {
+  await browser.close()
+  await server.close()
+}

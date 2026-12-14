@@ -194,7 +194,7 @@ function Pages() {
   return (
     <div className="pages">
       <div className="pages-head"><span>Páginas</span>
-        <button className="icon-btn" title="Nueva página" aria-label="Nueva página" disabled={ro} onClick={() => {
+        <button className="icon-btn" data-tip="Nueva página" aria-label="Nueva página" disabled={ro} onClick={() => {
           const d = getState().doc
           const id = newId(d, 'pagina')
           commit(gotoPage(d, id, `Página ${pagesOf(d).length + 1}`))
@@ -207,7 +207,7 @@ function Pages() {
             <input autoFocus defaultValue={p.name} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setEditing(null) }}
               onBlur={(e) => { setEditing(null); const v = e.target.value.trim(); if (v && v !== p.name) commit({ ...getState().doc, pages: pagesOf(getState().doc).map((x) => (x.id === p.id ? { ...x, name: v } : x)) }) }} />
           ) : <span>{p.name}</span>}
-          {pages.length > 1 && !ro && <button className="icon-btn" title="Borrar página" aria-label="Borrar página" onClick={(e) => { e.stopPropagation(); if (confirm(`¿Borrar la página «${p.name}» y todo lo que tiene?`)) commit(deletePage(getState().doc, p.id)) }}><Trash2 size={13} /></button>}
+          {pages.length > 1 && !ro && <button className="icon-btn" data-tip="Borrar página" aria-label="Borrar página" onClick={(e) => { e.stopPropagation(); if (confirm(`¿Borrar la página «${p.name}» y todo lo que tiene?`)) commit(deletePage(getState().doc, p.id)) }}><Trash2 size={13} /></button>}
         </div>
       ))}
     </div>
@@ -229,6 +229,8 @@ const Row = memo(function Row({ item, mark, setDrop, toggle, tabbable, renaming,
   const { id, depth } = item
   const n = useStore((s) => s.doc.nodes[id])
   const selected = useStore((s) => s.selection.includes(id))
+  // Lo que está dentro de una capa seleccionada se tiñe un poco: se ve qué se moverá con ella.
+  const inside = useStore((s) => !s.selection.includes(id) && s.selection.some((sid) => isAncestor(s.doc, sid, id)))
   const hovered = useStore((s) => s.hover === id || s.highlight === id)
   const agent = useStore((s) => s.agentTargets.includes(id))
   const readOnly = useStore((s) => s.embed.readOnly)
@@ -268,7 +270,7 @@ const Row = memo(function Row({ item, mark, setDrop, toggle, tabbable, renaming,
       aria-selected={selected}
       aria-expanded={item.kids ? item.open : undefined}
       aria-label={n.name}
-      className={`layer${depth === 0 ? ' top' : ''}${selected ? ' on' : ''}${hovered ? ' hover' : ''}${agent ? ' agent' : ''}${n.hidden ? ' hidden' : ''}${item.context ? ' context' : ''}${mark ? ` drop-${mark}` : ''}`}
+      className={`layer${depth === 0 ? ' top' : ''}${selected ? ' on' : inside ? ' in-sel' : ''}${hovered ? ' hover' : ''}${agent ? ' agent' : ''}${n.hidden ? ' hidden' : ''}${item.context ? ' context' : ''}${mark ? ` drop-${mark}` : ''}`}
       style={{ paddingLeft: 4 + depth * 14 }}
       draggable={!renaming && !readOnly}
       onFocus={(e) => e.target === e.currentTarget && onFocus(id)}
@@ -329,7 +331,8 @@ const Row = memo(function Row({ item, mark, setDrop, toggle, tabbable, renaming,
         <button
           className="icon-btn eye"
           tabIndex={-1}
-          title={n.hidden ? 'Mostrar' : 'Ocultar'}
+          data-tip={n.hidden ? 'Mostrar' : 'Ocultar'}
+          data-kbd="Ctrl+Mayús+H"
           aria-label={n.hidden ? `Mostrar ${n.name}` : `Ocultar ${n.name}`}
           onClick={(e) => {
             e.stopPropagation()

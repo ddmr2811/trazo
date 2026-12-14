@@ -31,22 +31,26 @@ export function Overlay() {
 
   const sel = selection.filter((id) => doc.nodes[id] && !doc.nodes[id].hidden)
   const single = sel.length === 1 && !editing && !editingPath ? screenBox(doc, sel[0], c) : null
+  const varies = !!single && !aiBusy && !readOnly && canVary(doc, sel[0])
+  const frames = doc.root.filter((id) => doc.nodes[id]?.type === 'frame' && !doc.nodes[id].hidden).map((id) => ({ id, b: screenBox(doc, id, c) }))
 
   return (
     <div className="overlay">
-      {doc.root.map((id) => {
+      {frames.map(({ id, b }) => {
         const n = doc.nodes[id]
-        if (n.type !== 'frame' || n.hidden) return null
-        const b = screenBox(doc, id, c)
         // Variante: letra delante y «Quedarme con esta». Original con variantes: «Quedarme con el original».
         const keep = tools && b.w > 200 && (n.variant ? 'Quedarme con esta' : variantsOf(doc, id).length ? 'Quedarme con el original' : null)
+        const reserve = keep ? 170 : varies && sel[0] === id ? 92 : 0
+        const width = Math.min(b.w - reserve, n.name.length * 7 + (n.variant ? 26 : 0))
+        // La etiqueta no se monta sobre otro frame: si no cabe encima del suyo, se omite.
+        const clash = width < 28 || frames.some((o) => o.id !== id && o.b.x < b.x + width && o.b.x + o.b.w > b.x && o.b.y < b.y - 2 && o.b.y + o.b.h > b.y - 22)
         return (
           <div key={id}>
-            <div data-node={id} className={`frame-title${selection.includes(id) ? ' on' : ''}${n.variant ? ' variant' : ''}${n.main || n.set ? ' main' : n.instanceOf ? ' inst' : ''}`}
-              style={{ left: b.x, top: b.y - 22, maxWidth: Math.max(40, b.w - (keep ? 170 : 0)) }}>
+            {!clash && <div data-node={id} className={`frame-title${selection.includes(id) ? ' on' : ''}${n.variant ? ' variant' : ''}${n.main || n.set ? ' main' : n.instanceOf ? ' inst' : ''}`}
+              style={{ left: b.x, top: b.y - 22, maxWidth: Math.max(40, b.w - reserve) }}>
               {n.variant && <span className="variant-tag">{n.variant.label}</span>}
               {n.name}
-            </div>
+            </div>}
             {keep && <OverlayButton x={b.x + b.w} y={b.y - 26} onClick={() => keepVariant(id)}>{keep}</OverlayButton>}
           </div>
         )
@@ -69,7 +73,7 @@ export function Overlay() {
           <div className="size-tag" style={{ left: single.x + single.w / 2, top: single.y + single.h + 8 }}>
             {Math.round(single.ww)} × {Math.round(single.wh)}
           </div>
-          {!readOnly && canVary(doc, sel[0]) && (
+          {varies && (
             <OverlayButton x={single.x + single.w} y={single.y - 26} title="Tres versiones de este frame, a la vez" onClick={() => runVariants(sel[0])}>Variantes</OverlayButton>
           )}
         </>
