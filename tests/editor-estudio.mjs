@@ -27,6 +27,8 @@ async function frame(p, w, h, count) {
   await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())))
   const box = await p.locator(`.world [data-node="${id}"]`).first().boundingBox()
   const canvas = await p.locator('.canvas').boundingBox()
+  const nav = await p.locator('.view-nav').boundingBox()
+  assert.ok(box.y - nav.y - nav.height >= 30, 'El título y las cotas del marco quedan fuera de la navegación')
   assert.ok(Math.abs(box.x + box.width / 2 - canvas.x - canvas.width / 2) < 2)
   assert.ok(box.y >= canvas.y && box.y + box.height <= (await p.locator('.prompt-bar').boundingBox()).y)
   return node

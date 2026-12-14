@@ -24,7 +24,8 @@ function viewArea(canvas: DOMRect) {
   const barBox = bar?.getBoundingClientRect()
   const available = barBox?.height ? barBox.top - canvas.top : canvas.height
   const pad = Math.max(0, Math.min(64, canvas.width * 0.08, available * 0.12))
-  const top = Math.max(pad, nav?.height ? nav.bottom - canvas.top + 6 : 0)
+  // Reserva también sitio para el título del marco, las cotas y el tirador de giro.
+  const top = Math.max(pad, nav?.height ? nav.bottom - canvas.top + 34 : 0)
   return { pad, height: available - pad - top, center: (available - pad + top) / 2 }
 }
 

@@ -100,7 +100,7 @@ export function PromptBar({ expanded }: { expanded: boolean }) {
         ref={ref}
         rows={1}
         value={text}
-        placeholder={nsel ? `Pide un cambio a Claude sobre ${nsel === 1 ? 'la selección' : `las ${nsel} capas seleccionadas`}` : 'Pide un diseño o un cambio a Claude'}
+        placeholder={nsel ? 'Pide un cambio en la selección' : 'Pide un diseño o un cambio a Claude'}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           e.stopPropagation()
