@@ -72,6 +72,12 @@ try {
     await button('Solo lienzo').click()
   }
   await button('Mostrar interfaz').click()
+  await page.keyboard.press('Control+p')
+  const search = page.locator('.palette input')
+  await search.fill('Solo lienzo')
+  await search.press('Enter')
+  await button('Mostrar interfaz').waitFor()
+  await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 390, height: 844 })
   await button('Diseño y chat').click()
   await page.locator('.panel.right [role=tab]:focus').waitFor()

@@ -41,7 +41,7 @@ export function commands(): Command[] {
   const tool = (t: Parameters<typeof setState>[0]) => () => setState(t)
   return [
     { label: 'Mover', keys: 'V', run: tool({ tool: 'select' }) },
-    { label: 'Frame', keys: 'F', run: tool({ tool: 'frame' }) },
+    { label: 'Frame · Crear marco', keys: 'F', run: tool({ tool: 'frame' }) },
     { label: 'Rectángulo', keys: 'R', run: tool({ tool: 'rect' }) },
     { label: 'Elipse', keys: 'O', run: tool({ tool: 'ellipse' }) },
     { label: 'Texto', keys: 'T', run: tool({ tool: 'text' }) },
@@ -73,6 +73,9 @@ export function commands(): Command[] {
     { label: 'Separar instancia', keys: 'Ctrl+Alt+B', run: detachSelection },
     { label: 'Combinar como variantes', run: combineAsVariants },
     { label: 'Buscar capas', keys: 'Ctrl+F', run: () => setState({ palette: 'find' }) },
+    ...(!EMBEDDED && editable() && getState().presenting === null ? [
+      { label: 'Alternar Solo lienzo', keys: 'Ctrl+\\', run: () => window.dispatchEvent(new Event('trazo:solo')) },
+    ] : []),
     { label: 'Ajustar todo', keys: 'Mayús+1', run: () => zoomToFit() },
     { label: 'Ajustar selección', keys: 'Mayús+2', run: () => zoomToFit(sel()) },
     { label: 'Acercar', keys: 'Ctrl++', run: () => zoomBy(1.25) },

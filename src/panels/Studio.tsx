@@ -44,7 +44,7 @@ export function useStudio() {
     const key = (e: KeyboardEvent) => {
       const s = getState()
       if (!available(s) || e.defaultPrevented || e.isComposing || isTyping(e) || s.palette || s.editingText) return
-      const shortcut = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === '\\'
+      const shortcut = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === '\\' || e.code === 'Backslash')
       const exit = solo && e.key === 'Escape' && !s.pen && !s.editingPath && !document.querySelector('.view-nav .popover, .sel-menu')
       if (!shortcut && !exit) return
       e.preventDefault()
@@ -52,11 +52,14 @@ export function useStudio() {
       if (!e.repeat) setSolo(!solo)
     }
     const ask = () => setSolo(false)
+    const toggle = () => setSolo(value => !value)
     window.addEventListener('keydown', key, true)
     window.addEventListener('trazo:prompt', ask)
+    window.addEventListener('trazo:solo', toggle)
     return () => {
       window.removeEventListener('keydown', key, true)
       window.removeEventListener('trazo:prompt', ask)
+      window.removeEventListener('trazo:solo', toggle)
     }
   }, [enabled, solo])
   const label = solo ? 'Mostrar interfaz' : 'Solo lienzo'
