@@ -314,6 +314,8 @@ export async function runVariants(of: string, prompt = '') {
   const t = startTurn(prompt.trim() || 'Tres propuestas distintas', { variantsOf: of })
   const ids = frames.map((f) => f.id)
   if (animated()) await ensureVisible(unionBounds(doc, ids), false, true)
+  // Detener durante el encuadre: el turno acaba aquí, sin agentes ni peticiones.
+  if (stopped) return finishTurn()
   const list = frames.map((f) => {
     const a = newAgent(`Claude ${f.letter}`, false, { letter: f.letter, frame: f.id, owned: new Set([f.id]), map: new Map() })
     enqueue(a, f.op)

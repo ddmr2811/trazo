@@ -26,13 +26,15 @@ async function open({ speed = '1', width = 1440, height = 900 } = {}) {
   const p = await ctx.newPage()
   p.setDefaultTimeout(4000)
   p.on('pageerror', (e) => errores.push(e.message))
-  const gate = { release: () => {} }
+  const gate = { release: () => {}, requests: { direcciones: 0, ai: 0 } }
   gate.held = new Promise((r) => (gate.release = r))
   await p.route('**/api/**', async (r) => {
     const path = new URL(r.request().url()).pathname
-    if (path === '/api/direcciones') { await gate.held; return r.fulfill({ status: 503 }) }
-    if (path === '/api/ai') return r.fulfill({ status: 500, json: { error: 'sin modelo' } })
-    return r.fulfill({ json: path === '/api/health' ? { proveedores: [] } : [] })
+    // Una petición cancelada ya no se puede responder: se ignora.
+    const reply = (o) => r.fulfill(o).catch(() => {})
+    if (path === '/api/direcciones') { gate.requests.direcciones++; await gate.held; return reply({ status: 503 }) }
+    if (path === '/api/ai') { gate.requests.ai++; return reply({ status: 500, json: { error: 'sin modelo' } }) }
+    return reply({ json: path === '/api/health' ? { proveedores: [] } : [] })
   })
   await p.goto(url)
   await p.evaluate(([d, s]) => { localStorage.setItem('trazo.doc', d); localStorage.setItem('trazo.speed', s) }, [JSON.stringify(base), speed])
@@ -47,10 +49,17 @@ const state = (p) => within(p.evaluate(async () => {
     turn: t && { status: t.status, error: t.error, steps: t.steps.map((st) => st.status) } }
 }), 5000, 'Estado del editor')
 const select = (p, ids) => p.evaluate((sel) => window.__trazo.setState({ selection: sel }), ids)
-async function idle(p) {
+async function idle(p, ms = 8000) {
   const t0 = Date.now()
-  while ((await state(p)).busy) { assert.ok(Date.now() - t0 < 8000, 'La IA sigue ocupada 8 s después'); await p.waitForTimeout(100) }
+  while ((await state(p)).busy) { assert.ok(Date.now() - t0 < ms, `La IA sigue ocupada ${ms} ms después`); await p.waitForTimeout(100) }
 }
+/** Congela requestAnimationFrame de la página: el encuadre de la cámara queda a medias hasta soltarlo. */
+const freezeFrames = (p) => p.evaluate(() => {
+  const raf = window.requestAnimationFrame.bind(window)
+  const queue = []
+  window.requestAnimationFrame = (cb) => queue.push(cb)
+  window.__soltarFrames = () => { window.requestAnimationFrame = raf; queue.splice(0).forEach((cb) => raf(cb)) }
+})
 /** La pestaña responde: varias sondas seguidas, cada una por debajo de 1 s. */
 async function responsive(p) {
   for (let i = 0; i < 5; i++) {
@@ -63,24 +72,38 @@ async function responsive(p) {
 
 try {
   // 1 · Detener en cada momento de «Eligiendo direcciones», con animación y en Instantáneo.
-  for (const [speed, moment] of [['1', 'inmediato'], ['1', 'con marcos'], ['instant', 'inmediato']]) {
+  for (const [speed, moment] of [['1', 'durante el encuadre'], ['1', 'con marcos'], ['instant', 'inmediato']]) {
     const { p, gate } = await open({ speed })
     await select(p, ['variante-b-9v'])
     const before = await state(p)
     assert.equal(before.speed, speed)
+    if (moment === 'durante el encuadre') await freezeFrames(p)
     await p.locator('.ai-variants').click()
     await p.locator('.agent-bar[data-working=true]').waitFor()
+    if (moment === 'durante el encuadre') {
+      const s = await state(p)
+      assert.deepEqual([s.turn.steps.length, gate.requests.direcciones], [0, 0], 'Detener llega con la cámara encuadrando, antes de marcos y peticiones')
+    }
     if (moment === 'con marcos') await p.waitForFunction(async () => (await window.__trazo.getState()).turns.at(-1).steps.filter((st) => st.status === 'applied').length >= 3)
     await within(p.locator('.agent-bar .bar-btn', { hasText: 'Detener' }).click(), 5000, 'Pulsar Detener')
-    gate.release()
+    if (moment === 'durante el encuadre') await p.evaluate(() => window.__soltarFrames())
+    const sent = { ...gate.requests }
+    // Con el servidor aún retenido: la pestaña responde y la IA queda libre sin esperar a /api/direcciones.
     await responsive(p)
-    await idle(p)
+    await idle(p, 2000)
+    await p.waitForTimeout(300)
+    assert.deepEqual(gate.requests, sent, 'Ninguna petición nueva tras Detener')
+    assert.equal(gate.requests.ai, 0, 'Detener antes de las direcciones no llega a pedir diseños')
+    if (moment === 'durante el encuadre') assert.equal(gate.requests.direcciones, 0, 'Cancelar durante el encuadre no pide direcciones')
     const after = await state(p)
     assert.equal(after.turn.status, 'stopped', 'El turno queda detenido')
     assert.deepEqual(after.turn.steps.filter((st) => st === 'pending' || st === 'running'), [], 'Sin pasos pendientes')
     assert.equal(after.targets, 0, 'Sin destinos del agente activos')
     assert.equal(await p.locator('.agent-bar').getAttribute('data-working'), 'false')
     assert.match(await p.locator('.agent-bar .what').textContent(), /Detenido/)
+    gate.release()
+    await p.waitForTimeout(300)
+    assert.deepEqual(await state(p), after, 'Soltar el servidor después no cambia nada')
     // Historial: o no cambió nada, o lo aplicado es un solo paso que se deshace entero.
     if (after.doc === before.doc) assert.equal(after.past.length, before.past.length, 'Sin cambios no hay paso de historial')
     else {
@@ -145,9 +168,9 @@ try {
       await p.locator('.ai-variants').click()
       await p.locator('.agent-bar[data-working=true]').waitFor()
       await (await clear('Detener')).click()
-      gate.release()
       await responsive(p)
-      await idle(p)
+      await idle(p, 2000)
+      gate.release()
       await clear('Deshacer turno')
       await p.context().close()
       console.log(`${tag}: Detener y Deshacer turno visibles y pulsables OK`)
