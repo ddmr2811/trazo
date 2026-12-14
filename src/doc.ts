@@ -326,7 +326,8 @@ export function sortVariants(doc: Doc, of: string): Doc {
   const vs = variantsOf(doc, of)
   const sorted = [...vs].sort((a, b) => doc.nodes[a].variant!.label.localeCompare(doc.nodes[b].variant!.label))
   let k = 0
-  return { ...doc, root: doc.root.map((id) => (vs.includes(id) ? sorted[k++] : id)) }
+  const root = doc.root.map((id) => (vs.includes(id) ? sorted[k++] : id))
+  return root.every((id, i) => id === doc.root[i]) ? doc : { ...doc, root }
 }
 
 // ───────────────────────── Componentes de los estilos ─────────────────────────

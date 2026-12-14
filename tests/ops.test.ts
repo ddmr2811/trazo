@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { OpLineParser, docSchema, type Op, type Props } from '../shared/ops.ts'
-import { absPos, applyOp, emptyDoc, keepVariant, normalizeDoc, reparent } from '../src/doc.ts'
+import { absPos, applyOp, emptyDoc, keepVariant, normalizeDoc, reparent, sortVariants } from '../src/doc.ts'
 
 test('las operaciones llegan completas aunque el streaming corte las líneas por cualquier sitio y la última no lleve salto', () => {
   const text = [
@@ -70,6 +70,15 @@ test('quedarse con una variante de un frame anidado la pone en el sitio del orig
   expect(original.root).toEqual(['web'])
   expect(original.nodes.web.children).toEqual(['antes', 'cabecera', 'despues'])
   expect(original.nodes['b-titulo']).toBeUndefined()
+})
+
+test('ordenar variantes sin nada que mover devuelve el mismo documento (Detener sin variantes no deja un paso vacío)', () => {
+  const solo = applyOp(emptyDoc(), { op: 'create', id: 'web', type: 'frame', props: { w: 1440, h: 800 } })
+  expect(sortVariants(solo, 'web')).toBe(solo)
+  const v = (doc: ReturnType<typeof emptyDoc>, l: string) => applyOp(doc, { op: 'create', id: `v${l}`, type: 'frame', props: { w: 10, h: 10, variant: { of: 'web', label: l } } as Props })
+  const ordenado = ['A', 'B', 'C'].reduce(v, solo)
+  expect(sortVariants(ordenado, 'web')).toBe(ordenado)
+  expect(sortVariants(['C', 'A', 'B'].reduce(v, solo), 'web').root).toEqual(['web', 'vA', 'vB', 'vC'])
 })
 
 test('un degradado escrito solo con sus paradas, y con más de las que caben, se acepta (antes se perdía el frame entero)', () => {

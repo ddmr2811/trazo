@@ -237,7 +237,8 @@ function enqueue(a: Agent, op: Op) {
   updateTurn(turnId, (x) => ({ ...x, steps: [...x.steps, { op, status: 'pending', agent: a.letter }] }))
   a.queue.push(i)
   updateRate()
-  if (!a.processing) a.processing = processQueue(a)
+  // Tras Detener no arranca: processQueue saldría sin esperar y su `processing = null` quedaría pisado por esta asignación (drain giraría sin fin).
+  if (!a.processing && !stopped) a.processing = processQueue(a)
 }
 
 async function processQueue(a: Agent) {
