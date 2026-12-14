@@ -52,9 +52,10 @@ export function zoomToFit(ids?: string[], animate = false) {
 
 /** Frame de nivel superior que se está viendo: el que contiene el centro del lienzo o el más cercano. */
 export function currentFrame(list = slides()) {
+  if (list.length < 2) return list.length - 1
   const s = getState()
   const el = document.querySelector('.canvas')?.getBoundingClientRect()
-  if (!el || !list.length) return -1
+  if (!el) return -1
   const c = s.camera
   const x = (el.width / 2 - c.x) / c.z
   const y = (viewArea(el).center - c.y) / c.z

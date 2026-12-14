@@ -6,6 +6,9 @@ Licencia Apache 2.0 (ver [LICENSE](LICENSE)), salvo lo que dice [NOTICE.md](NOTI
 
 ## Uso
 
+- En un lienzo vacío, elige Web, Móvil, Cartel o Presentación para crear un marco en blanco. Con `F` puedes dibujar otro o indicar sus dimensiones en píxeles.
+- Cambia de marco con `N` y `Mayús+N`. Encuadra todo con `Mayús+1` o la selección con `Mayús+2`. Para despejar el lienzo pulsa `Ctrl+\` y vuelve con `Esc`. En una pantalla táctil puedes ampliar la vista con dos dedos.
+- Selecciona una capa y mantén `Alt` u `Opción` al pasar por otra del mismo marco para medir la separación. Para fijar las cuatro distancias al borde, elige «Mostrar márgenes al padre» en el menú contextual. Las medidas requieren capas sin giro ni reflejo y, para los márgenes, que la capa quepa dentro del marco.
 - Escribe en la barra de abajo ("hazme una landing para una cafetería", "pon el botón en cobalto y más grande") y pulsa Intro. Si hay algo seleccionado, Claude lo toma como "esto".
 - Barra del agente (arriba): paso en curso, velocidad 1× / 2× / Instantáneo, Detener y Deshacer turno.
 - **Variantes:** selecciona un frame y pulsa "Variantes", en el lienzo o en la barra de la IA, donde lo que escribas se aplica a las tres. Claude deduce qué tipo de web es y elige tres direcciones de arte que contrastan (su nombre sale en la etiqueta). Después, tres cursores ("Claude A/B/C") diseñan a la vez las tres versiones en fila a su derecha. Encima de cada una aparece "Quedarme con esta", que la pone en el sitio del original y quita las demás (se deshace con Ctrl+Z).
@@ -56,6 +59,8 @@ pnpm install
 pnpm build             # tsc + vite build → dist/
 pnpm start             # sirve dist/ y la API en :8810
 pnpm test              # vitest
+pnpm exec playwright install chromium
+pnpm run test:navegador # compila y prueba el editor en Chromium con IA simulada
 pnpm dev               # vite en :8811 con proxy /api → :8810
 ```
 
