@@ -146,6 +146,47 @@ try {
     console.log('Espacio tras clic y activación desde teclado OK')
   }
 
+  // Tras pulsar con ratón, un toque de Espacio prepara la mano sin repetir el último clic.
+  {
+    const p = await open()
+    await select(p, 'portada')
+    const edit = () => p.evaluate(async () => {
+      const { doc, selection, past, future } = await window.__trazo.getState()
+      return { doc, selection, past, future, left: document.querySelector('.app').dataset.left }
+    })
+    await btn(p, 'Voltear en horizontal').click()
+    for (const name of ['Voltear en horizontal', 'Deshacer', 'Capas y recursos']) {
+      const button = btn(p, name)
+      await button.click()
+      const before = await edit()
+      await p.mouse.move(600, 400)
+      await p.keyboard.press('Space')
+      assert.deepEqual(await edit(), before, 'Espacio no debe repetir ' + name)
+    }
+    await p.context().close()
+  }
+
+  // El clic en el lienzo cambia de selección antes del blur nativo del inspector.
+  {
+    const p = await open()
+    for (const dest of ['vacío', 'otra capa']) {
+      await select(p, 'onda')
+      const field = p.getByRole('textbox', { name: 'Nombre de la capa' })
+      await field.fill('Renombrada')
+      if (dest === 'vacío') await p.locator('.canvas').click({ position: { x: 8, y: 500 } })
+      else await p.locator('.world [data-node="titulo"]').click()
+      assert.equal((await node(p, 'onda')).name, 'Renombrada', 'Renombrar y pulsar en ' + dest)
+      assert.deepEqual(await sel(p), dest === 'vacío' ? [] : ['titulo'])
+      await p.keyboard.press('Control+z')
+      assert.equal((await node(p, 'onda')).name, 'Onda')
+    }
+    for (const [name, shortcut] of [['Mover', 'V'], ['Mano', 'H'], ['Iconos', 'Shift+I'], ['Petición a IA', '/'], ['Deshacer', 'Control+Z']]) {
+      assert.equal(await btn(p, name).getAttribute('aria-keyshortcuts'), shortcut)
+    }
+    await p.context().close()
+    console.log('Foco de ratón, renombrado y atajos accesibles OK')
+  }
+
   // 4 · Móvil: la hoja de Archivo conserva exportar, compartir y el nombre del documento.
   {
     const p = await open({ width: 390, height: 844 })

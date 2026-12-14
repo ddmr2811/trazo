@@ -165,10 +165,16 @@ export function Canvas() {
       cancelGesture()
     }
     window.addEventListener('keydown', panic, true)
+    // Chromium activa :focus-visible al pulsar Espacio incluso tras un clic.
+    // Conservamos el origen del foco hasta que se abandone el botón.
+    let clicked: HTMLButtonElement | null = null
+    const pointer = (e: PointerEvent) => { clicked = e.target instanceof Element ? e.target.closest('button') : null }
+    const blur = (e: FocusEvent) => { if (e.target === clicked) clicked = null }
+    window.addEventListener('pointerdown', pointer, true)
+    window.addEventListener('focusout', blur, true)
     const down = (e: KeyboardEvent) => {
       if (e.code === 'Space' && !isTyping(e)) {
-        // Al soltar Espacio sin arrastrar, el botón con foco conserva su activación nativa.
-        if (!(e.target instanceof HTMLButtonElement)) e.preventDefault()
+        if (!(e.target instanceof HTMLButtonElement) || e.target === clicked) e.preventDefault()
         setSpace(true)
       }
     }
@@ -179,12 +185,17 @@ export function Canvas() {
       el.removeEventListener('wheel', onWheel)
       ro.disconnect()
       window.removeEventListener('keydown', panic, true)
+      window.removeEventListener('pointerdown', pointer, true)
+      window.removeEventListener('focusout', blur, true)
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
     }
   }, [])
 
   const onPointerDown = (e: RPE) => {
+    // Confirma el campo antes de cambiar la selección y desmontar el inspector.
+    const field = document.activeElement
+    if (field instanceof HTMLInputElement && field.closest('.props')) field.blur()
     if (e.button === 2) return
     stopFly()
     if (e.pointerType === 'touch') {
