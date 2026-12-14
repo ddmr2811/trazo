@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
+import { docSchema } from '../shared/ops.ts'
+import { defaults, emptyDoc, gotoPage, insertNode } from '../src/doc.ts'
 
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
 const browser = await chromium.launch()
@@ -111,6 +113,25 @@ try {
   const poster = await frame(m, 1080, 1620, 2)
   assert.ok(poster.x > existing.nodes[id].x + (existing.nodes[id].w + 1200) / 2)
   await m.close()
+  // Otra página puede tener contenido lejano. No debe desplazar el marco ni invalidar el archivo.
+  const pages = await open(1024)
+  let doc = insertNode(emptyDoc(), { ...defaults('frame', 'far'), x: 100000, y: -4000 })
+  doc = gotoPage(doc, 'segunda')
+  doc = insertNode(doc, { ...defaults('frame', 'local'), x: 0, y: 120, w: 600 })
+  await pages.evaluate(doc => window.__trazo.setState({ doc }), doc)
+  const add = async () => {
+    await pages.keyboard.press('f')
+    await pages.locator('.studio-picker').getByRole('button', { name: /^Web/ }).click()
+    const { doc, selection } = await state(pages)
+    docSchema.parse(doc)
+    return doc.nodes[selection[0]]
+  }
+  const local = await add()
+  assert.deepEqual([local.x, local.y], [696, 120])
+  await pages.evaluate(doc => window.__trazo.setState({ doc, selection: [] }), gotoPage(doc, 'pagina-1'))
+  const next = await add()
+  assert.ok(next.x + next.w < 100000 || next.y >= -3700)
+  await pages.close()
   const embed = await open(1024, '&incrustado=1')
   await embed.keyboard.press('Control+Backslash')
   assert.equal(await embed.locator('.studio-picker, .studio-toggle').count(), 0)

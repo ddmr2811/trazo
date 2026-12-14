@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { FolderOpen, PanelTopClose, PanelTopOpen, X } from 'lucide-react'
 import { isTyping, unionBounds } from '../canvas/Canvas.tsx'
-import { defaults, insertNode, newId } from '../doc.ts'
+import { defaults, extract, insertNode, newId } from '../doc.ts'
 import { openDoc } from '../io.ts'
 import { zoomToFit } from '../keys.ts'
 import { commit, EMBEDDED, getState, setState, useStore, VIEWER, type State } from '../store.ts'
@@ -17,18 +17,27 @@ function createFrame(name: string, w: number, h: number) {
   const s = getState()
   if (!available(s)) return
   const { doc } = s
-  const b = unionBounds(doc, Object.keys(doc.nodes))
+  const page = extract(doc, doc.root)
+  const b = unionBounds(doc, page.map(n => n.id))
   const id = newId(doc, name)
   let right = b.x + b.w
   // Las cajas del documento no incluyen el giro de la capa ni el de sus padres.
-  if (Object.values(doc.nodes).some(n => n.rotation)) {
+  if (page.some(n => n.rotation)) {
     const origin = document.querySelector('.world')!.getBoundingClientRect().left
     for (const layer of document.querySelectorAll('.world [data-node]')) {
       right = Math.max(right, (layer.getBoundingClientRect().right - origin) / s.camera.z)
     }
   }
-  const x = doc.root.length ? Math.ceil(right) + 96 : 0
-  commit(insertNode(doc, { ...defaults('frame', id), name, w, h, x, y: b.y }))
+  // En el límite del formato .trazo, continúa en otra fila sin generar un archivo inválido.
+  const bounded = (v: number) => Math.min(100000, Math.max(-100000, v))
+  let x = doc.root.length ? Math.ceil(right) + 96 : 0
+  let y = b.y
+  if (x > 100000) {
+    x = b.x
+    y = Math.ceil(b.y + b.h) + 96
+    if (y > 100000) y = b.y - h - 96
+  }
+  commit(insertNode(doc, { ...defaults('frame', id), name, w, h, x: bounded(x), y: bounded(y) }))
   setState({ selection: [id], tool: 'select' })
   requestAnimationFrame(() => {
     const current = getState()
