@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Square, Undo2, X } from 'lucide-react'
+import { ArrowUp, Layers2, Palette, SlidersHorizontal, Square, Undo2, X } from 'lucide-react'
 import { commit, getState, select, setState, useStore, type Speed } from '../store.ts'
 import { canUndoTurn, labelOf, runAI, runVariants, stopAI, stopReplay, undoTurn } from '../agent/runner.ts'
 import { canVary, type Doc } from '../doc.ts'
@@ -118,7 +118,7 @@ export function PromptBar({ expanded }: { expanded: boolean }) {
       {!busy && !readOnly && (
         <button className="vary ai-variants" disabled={!vary} onClick={() => { if (vary) send(vary.id) }}
           title={vary ? `Tres versiones de ${vary.name || vary.id} con la misma petición` : 'Selecciona un frame para pedir variantes'}>
-          Variantes{vary && <span>{vary.name || vary.id}</span>}
+          <Layers2 size={15} aria-hidden="true" />Variantes{vary && <span>{vary.name || vary.id}</span>}
         </button>
       )}
       {busy ? (
@@ -169,7 +169,7 @@ function ModePicker() {
   return (
     <div className="style-pick mode-pick" onKeyDown={onKeyDown}>
       <button ref={button} className={`vary${mode !== 'auto' || ref ? ' on' : ''}`} onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-expanded={open} aria-label={`Modo: ${cur.nombre}`} title={cur.ayuda}>
-        Modo<span>{cur.nombre}{ref ? ` · ${ref.split('/').pop()!.slice(0, 22)}` : ''}</span>
+        <SlidersHorizontal size={15} aria-hidden="true" />Modo<span>{cur.nombre}{ref ? ` · ${ref.split('/').pop()!.slice(0, 22)}` : ''}</span>
       </button>
       {open && (
         <div className="popover up mode-pop" role="dialog" aria-label="Modo del encargo">
@@ -214,7 +214,7 @@ function StylePicker() {
     <div className="style-pick" onKeyDown={onKeyDown}>
       <button ref={button} className={`vary${style && style !== 'ninguno' ? ' on' : ''}`} onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open}
         title="Estilo de organización: Automático lo elige según la petición">
-        Estilo<span>{current.nombre}</span>
+        <Palette size={15} aria-hidden="true" />Estilo<span>{current.nombre}</span>
       </button>
       {open && (
         <div className="popover up" role="menu">

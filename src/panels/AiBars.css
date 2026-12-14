@@ -18,29 +18,40 @@
   scrollbar-width: thin;
   text-align: left;
 }
-.prompt-bar .style-pick:not(.folder-pick), .prompt-bar .ai-variants {
-  flex: 1 1 0;
-  min-width: 0;
+.stage .prompt-bar { gap: 2px; }
+.stage .prompt-bar textarea { font-size: 15px; }
+.stage .prompt-bar textarea::placeholder { color: #adb2be; }
+.prompt-bar .style-pick, .prompt-bar .vary { min-width: 0; }
+@container (min-width: 591px) {
+  .prompt-bar .style-pick { max-width: 28%; }
 }
-.prompt-bar .style-pick:not(.folder-pick) .vary, .prompt-bar .ai-variants {
+.stage .prompt-bar .vary {
   width: 100%;
-  height: 40px;
-  flex-direction: column;
+  height: 36px;
+  padding: 0 7px;
+  gap: 5px;
   justify-content: center;
-  gap: 0;
+  border: none;
+  color: #adb2be;
   font-size: 12px;
-  line-height: 16px;
-  padding: 0 3px;
-}
-.prompt-bar .vary span {
-  max-width: 100%;
-  overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
-  color: #b6caff;
 }
-.prompt-bar .folder-pick .vary, .prompt-bar .send { height: 40px; }
-.prompt-bar .send { width: 40px; }
+.prompt-bar .vary svg { flex: none; }
+.stage .prompt-bar .vary:hover:not(:disabled),
+.stage .prompt-bar .vary[aria-expanded=true] {
+  background: #ffffff0d;
+  color: var(--text);
+}
+.stage .prompt-bar .vary:disabled { color: #858b98; }
+.prompt-bar .vary span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.prompt-bar .vary.on span, .prompt-bar .vary.on svg { color: #b6caff; }
+.stage .prompt-bar .folder-pick .vary { width: 36px; font-size: 0; gap: 0; }
+.stage .prompt-bar .ai-variants { width: auto; flex: 0 1 auto; max-width: 29%; }
+.prompt-bar .send { width: 36px; height: 36px; }
 .prompt-bar button:focus-visible, .agent-bar button:focus-visible, .ai-path:focus-visible {
   outline: 2px solid #b6caff;
   outline-offset: 1px;
@@ -72,12 +83,23 @@
   .agent-bar .speed button { padding: 0 5px; height: 32px; }
   .agent-bar .bar-btn { padding: 0 6px; height: 36px; }
 }
-@container (max-width: 535px) {
+@container (max-width: 590px) {
+  .stage .prompt-bar { gap: 0; }
+  .stage .prompt-bar textarea { font-size: 14px; }
   .stage .prompt-bar .vary, .stage .prompt-bar .send { height: 44px; }
-  .stage .prompt-bar .send { width: 44px; }
-  .stage .prompt-bar .ai-variants { flex-grow: 1.4; }
-  .stage .prompt-bar .vary { font-size: 11px; }
-  .stage .prompt-bar .folder-pick .vary { font-size: 0; }
+  .stage .prompt-bar .folder-pick .vary, .stage .prompt-bar .send { width: 44px; }
+  .stage .prompt-bar .style-pick:not(.folder-pick),
+  .stage .prompt-bar .ai-variants { flex: 1 1 64px; }
+  .stage .prompt-bar .ai-variants { flex-basis: 58px; }
+  .stage .prompt-bar .vary:not(.folder-pick .vary) {
+    flex-direction: column;
+    padding: 0;
+    gap: 0;
+    font-size: 11px;
+    line-height: 16px;
+  }
+  .prompt-bar .vary span { max-width: 100%; }
+  .prompt-bar .vary:not(.folder-pick .vary) svg { display: none; }
   .prompt-bar .menu-item { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
