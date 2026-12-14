@@ -85,7 +85,7 @@ export function App() {
       <TopBar left={visible('left')} right={visible('right')} toggle={toggle}
         prompt={prompt} togglePrompt={() => setPrompt(!prompt)} />
       <div className="main">
-        <Layers />
+        <Layers visible={visible('left') && !solo && presenting === null && !VIEWER} />
         {compact && drawer && !VIEWER && presenting === null &&
           <button className="drawer-back" aria-label="Cerrar panel" onClick={() => setDrawer(null)} />}
         <div className="stage">

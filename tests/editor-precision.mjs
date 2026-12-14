@@ -84,6 +84,30 @@ try {
   await page.keyboard.press('Escape')
   await page.locator('.panel.right').waitFor({ state: 'hidden' })
   assert.deepEqual(await state(), original, 'Medir, abrir y cerrar controles conserva la selección y el historial')
+  // La búsqueda debe dar prioridad al nombre exacto y mostrar la fila aunque Capas estuviera cerrado.
+  await page.evaluate(async () => {
+    const { doc } = await window.__trazo.getState()
+    const next = structuredClone(doc)
+    next.nodes.one.name = 'Caja de la portada'
+    next.nodes.two.name = 'Portada'
+    for (let i = 0; i < 80; i++) {
+      const id = 'copia' + i
+      next.nodes[id] = { ...next.nodes.one, id, name: id }
+      next.nodes.page.children.push(id)
+    }
+    await window.__trazo.setState({ doc: next })
+  })
+  await page.keyboard.press('Control+f')
+  await search.fill('portada')
+  await search.press('Enter')
+  assert.deepEqual((await state()).selection, ['two'])
+  await button('Capas y recursos').click()
+  await page.waitForFunction(() => {
+    const row = document.querySelector('[data-layer="two"]')
+    if (!row) return false
+    const r = row.getBoundingClientRect()
+    return row.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+  })
   assert.deepEqual(errors, [])
   console.log('OK · medir en el lienzo y recuperar controles y foco')
 } finally {

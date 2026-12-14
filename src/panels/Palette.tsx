@@ -51,8 +51,14 @@ function PaletteBox({ mode }: { mode: 'commands' | 'find' | 'icons' }) {
     if (mode === 'commands') {
       return commands().filter((c) => !t || plain(c.label).includes(t)).map((c) => ({ key: c.label, label: c.label, hint: c.keys ?? '', run: c.run }))
     }
-    return Object.values(doc.nodes)
-      .filter((n) => !t || plain(n.name).includes(t) || (n.type === 'text' && plain(n.text).includes(t)))
+    // Un nombre exacto va antes de una mención en el texto de otra capa.
+    const exact = [], matches = []
+    for (const n of Object.values(doc.nodes)) {
+      const name = plain(n.name)
+      if (t && name === t) exact.push(n)
+      else if (!t || name.includes(t) || (n.type === 'text' && plain(n.text).includes(t))) matches.push(n)
+    }
+    return [...exact, ...matches]
       .slice(0, 50)
       .map((n) => ({
         key: n.id,

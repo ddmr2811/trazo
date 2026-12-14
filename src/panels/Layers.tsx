@@ -44,7 +44,7 @@ function flatten(doc: Doc, flipped: Set<string>, q: string) {
   return { rows: out, hits: hits.size }
 }
 
-export function Layers() {
+export function Layers({ visible }: { visible: boolean }) {
   const [tab, setTab] = useState<'layers' | 'assets'>('layers')
   return (
     <aside className="panel left">
@@ -53,12 +53,12 @@ export function Layers() {
         <button role="tab" aria-selected={tab === 'assets'} className={tab === 'assets' ? 'on' : ''} onClick={() => setTab('assets')}>Recursos</button>
       </div>
       {tab === 'layers' && <Pages />}
-      {tab === 'assets' ? <Assets /> : <Tree />}
+      {tab === 'assets' ? <Assets /> : <Tree visible={visible} />}
     </aside>
   )
 }
 
-function Tree() {
+function Tree({ visible }: { visible: boolean }) {
   const doc = useStore((s) => s.doc)
   const selection = useStore((s) => s.selection)
   const [flipped, setFlipped] = useState<Set<string>>(() => new Set())
@@ -90,12 +90,13 @@ function Tree() {
   }, [selKey])
   const scrolled = useRef('')
   useEffect(() => {
+    if (!visible) { scrolled.current = ''; return }
     if (scrolled.current === selKey) return
     const el = selection[0] ? rowEl(list.current, selection[0]) : null
     if (!el && selection.length) return
     scrolled.current = selKey
     el?.scrollIntoView({ block: 'nearest' })
-  }, [selKey, rows])
+  }, [visible, selKey, rows])
   useEffect(() => {
     if (!wantFocus.current || !focusId) return
     wantFocus.current = false
